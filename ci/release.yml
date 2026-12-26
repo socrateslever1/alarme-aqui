@@ -26,11 +26,11 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/alarme-aqui.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          echo "maps.apiKey=" >> local.properties
-          ./gradlew assembleRelease
+                    ./gradlew assembleRelease
       - name: Publicar release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
