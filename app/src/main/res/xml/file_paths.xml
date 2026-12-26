@@ -3,4 +3,7 @@
     <files-path
         name="place_reminder_attachments"
         path="place_reminder_attachments/" />
+    <cache-path
+        name="app_updates"
+        path="updates/" />
 </paths>

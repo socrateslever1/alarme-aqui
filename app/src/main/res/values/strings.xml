@@ -336,4 +336,26 @@
     <string name="place_reminder_media_open">Open full screen</string>
     <string name="media_preview_page_count">%1$d / %2$d</string>
     <string name="media_preview_page_description">Attachment %1$d of %2$d</string>
+    <string name="update_check_title">App update</string>
+    <string name="update_check_value">Check now</string>
+    <string name="update_checking_title">Checking for updates</string>
+    <string name="update_checking_message">Looking for a new version…</string>
+    <string name="update_up_to_date_title">Up to date</string>
+    <string name="update_up_to_date_message">You already have the latest version (%s).</string>
+    <string name="update_available_title">New version %s available</string>
+    <string name="update_available_message">You are on %s. Download is about %s and installs over the current app, keeping your alarms.</string>
+    <string name="update_download_now">Download now</string>
+    <string name="update_later">Later</string>
+    <string name="update_close">Close</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_downloading_title">Downloading version %s</string>
+    <string name="update_downloading_message">%1$d%% — %2$s of %3$s</string>
+    <string name="update_ready_title">Version %s ready</string>
+    <string name="update_ready_message">Download finished. Tap install to update over the current app, without uninstalling.</string>
+    <string name="update_install_now">Install now</string>
+    <string name="update_failed_title">Update problem</string>
+    <string name="update_failed_no_release">No version was found to download.</string>
+    <string name="update_failed_check">Could not check now. Check your internet and try again.</string>
+    <string name="update_failed_download">The download failed. Check your internet and try again.</string>
 </resources>

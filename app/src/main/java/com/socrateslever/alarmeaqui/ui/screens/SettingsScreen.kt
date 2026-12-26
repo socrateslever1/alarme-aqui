@@ -1130,6 +1130,16 @@ private fun SettingsAboutSection(
         onClick = {},
         enabled = false,
     )
+    Spacer(modifier = Modifier.height(8.dp))
+    val updateContext = LocalContext.current
+    SettingsCard(
+        title = stringResource(R.string.update_check_title),
+        value = stringResource(R.string.update_check_value),
+        onClick = {
+            com.socrateslever.alarmeaqui.update.AppUpdater
+                .checkForUpdate(updateContext, manual = true)
+        },
+    )
 }
 
 @Composable

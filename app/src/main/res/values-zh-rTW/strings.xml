@@ -335,4 +335,26 @@
     <string name="place_reminder_media_open">全螢幕開啟</string>
     <string name="media_preview_page_count">%1$d / %2$d</string>
     <string name="media_preview_page_description">第 %1$d 個附件，共 %2$d 個</string>
+    <string name="update_check_title">應用程式更新</string>
+    <string name="update_check_value">立即檢查</string>
+    <string name="update_checking_title">正在檢查更新</string>
+    <string name="update_checking_message">正在尋找新版本…</string>
+    <string name="update_up_to_date_title">已是最新版</string>
+    <string name="update_up_to_date_message">你已經是最新版本（%s）。</string>
+    <string name="update_available_title">新版本 %s 可用</string>
+    <string name="update_available_message">你目前是 %s。下載約 %s，會直接覆蓋安裝並保留你的鬧鐘。</string>
+    <string name="update_download_now">立即下載</string>
+    <string name="update_later">稍後</string>
+    <string name="update_close">關閉</string>
+    <string name="update_cancel">取消</string>
+    <string name="update_retry">再試一次</string>
+    <string name="update_downloading_title">正在下載版本 %s</string>
+    <string name="update_downloading_message">%1$d%% — %2$s / %3$s</string>
+    <string name="update_ready_title">版本 %s 已就緒</string>
+    <string name="update_ready_message">下載完成。點安裝即可覆蓋更新，不必解除安裝。</string>
+    <string name="update_install_now">立即安裝</string>
+    <string name="update_failed_title">更新發生問題</string>
+    <string name="update_failed_no_release">找不到可下載的版本。</string>
+    <string name="update_failed_check">現在無法檢查。請確認網路後再試。</string>
+    <string name="update_failed_download">下載失敗。請確認網路後再試。</string>
 </resources>

@@ -13,6 +13,9 @@ Alarme de chegada por localização para Android: escolha o destino no mapa, def
 - Agendamentos recorrentes, widget na tela inicial e atalhos do app
 - Interface em português (pt-BR), inglês e chinês tradicional
 - Sem anúncios (AdMob removido nesta cópia)
+- Atualização automática: o app verifica as Releases do GitHub ao abrir,
+  avisa antes de baixar, mostra o progresso e instala por cima sem
+  desinstalar (também em Configurações > Sobre > Atualização do app)
 
 Package: `com.socrateslever.alarmeaqui`
 

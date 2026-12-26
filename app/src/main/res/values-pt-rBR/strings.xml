@@ -336,4 +336,26 @@
     <string name="place_reminder_media_open">Abrir em tela cheia</string>
     <string name="media_preview_page_count">%1$d / %2$d</string>
     <string name="media_preview_page_description">Anexo %1$d de %2$d</string>
+    <string name="update_check_title">Atualização do app</string>
+    <string name="update_check_value">Verificar agora</string>
+    <string name="update_checking_title">Verificando atualização</string>
+    <string name="update_checking_message">Procurando uma versão nova…</string>
+    <string name="update_up_to_date_title">Tudo atualizado</string>
+    <string name="update_up_to_date_message">Você já está na versão mais recente (%s).</string>
+    <string name="update_available_title">Nova versão %s disponível</string>
+    <string name="update_available_message">Você está na %s. O download tem cerca de %s e instala por cima, mantendo seus alarmes.</string>
+    <string name="update_download_now">Baixar agora</string>
+    <string name="update_later">Depois</string>
+    <string name="update_close">Fechar</string>
+    <string name="update_cancel">Cancelar</string>
+    <string name="update_retry">Tentar de novo</string>
+    <string name="update_downloading_title">Baixando a versão %s</string>
+    <string name="update_downloading_message">%1$d%% — %2$s de %3$s</string>
+    <string name="update_ready_title">Versão %s pronta</string>
+    <string name="update_ready_message">Download concluído. Toque em instalar para atualizar por cima, sem desinstalar.</string>
+    <string name="update_install_now">Instalar agora</string>
+    <string name="update_failed_title">Problema na atualização</string>
+    <string name="update_failed_no_release">Nenhuma versão foi encontrada para baixar.</string>
+    <string name="update_failed_check">Não deu para verificar agora. Confira a internet e tente de novo.</string>
+    <string name="update_failed_download">O download falhou. Confira a internet e tente de novo.</string>
 </resources>

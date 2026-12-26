@@ -27,6 +27,10 @@ import com.socrateslever.alarmeaqui.navigation.AppNavHost
 import com.socrateslever.alarmeaqui.service.GeoAlarmService
 import com.socrateslever.alarmeaqui.share.SharedPlaceParser
 import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
+import com.socrateslever.alarmeaqui.update.UpdateOverlay
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import com.socrateslever.alarmeaqui.ui.viewmodel.HomeAction
 import com.socrateslever.alarmeaqui.ui.viewmodel.HomeViewModel
 import com.socrateslever.alarmeaqui.widget.GeoAlarmGlanceWidget
@@ -99,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             GeoAlarmTheme {
                 val navController = rememberNavController()
+                Box(modifier = Modifier.fillMaxSize()) {
                 AppNavHost(
                     navController = navController,
                     startDestination = startDestination,
@@ -108,6 +113,8 @@ class MainActivity : AppCompatActivity() {
                         if (ready) tryLaunchPendingInAppReview()
                     },
                 )
+                UpdateOverlay()
+                }
 
             }
         }
