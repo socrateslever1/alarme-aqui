@@ -1,0 +1,3 @@
+# Copie para local.properties (nunca commite a chave real)
+# Chave Google Maps Platform com Maps SDK for Android + Places API ativados
+maps.apiKey=SUA_CHAVE_GOOGLE_MAPS_AQUI

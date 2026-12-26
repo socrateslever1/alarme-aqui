@@ -1,0 +1,42 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+
+    <!-- 定位針（中間挖空） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="
+            M128,16
+            C78,16 40,54 40,104
+            C40,160 128,240 128,240
+            C128,240 216,160 216,104
+            C216,54 178,16 128,16
+            Z
+
+            M128,44
+            A60,60 0 1,1 127.9,44
+            Z"/>
+
+    <!-- 時針 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="
+            M119,104
+            h18
+            v-45
+            h-18
+            Z"/>
+
+    <!-- 分針 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="
+            M128,104
+            l45,21
+            -9,15
+            -45,-21
+            Z"/>
+</vector>

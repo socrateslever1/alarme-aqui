@@ -1,0 +1,25 @@
+package com.socrateslever.alarmeaqui.utils
+
+import android.app.Activity
+import android.os.Bundle
+import com.socrateslever.alarmeaqui.data.PaymentShortcut
+
+class PaymentShortcutLaunchActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        openShortcutAndFinish()
+    }
+
+    private fun openShortcutAndFinish() {
+        PaymentShortcutNotifier.cancel(this)
+
+        val shortcut = PaymentShortcut.fromId(
+            intent.getStringExtra(PaymentShortcutNotifier.EXTRA_SHORTCUT_ID),
+        )
+        if (shortcut != null) {
+            PaymentShortcutNotifier.openPaymentTarget(this, shortcut)
+        }
+
+        finish()
+    }
+}
