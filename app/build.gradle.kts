@@ -16,6 +16,11 @@ val releaseSigningProperties = Properties().apply {
     if (propertiesFile.exists()) {
         propertiesFile.inputStream().use { load(it) }
     }
+    // CI / ambiente: secrets do GitHub (KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)
+    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { setProperty("storeFile", it) }
+    System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }?.let { setProperty("storePassword", it) }
+    System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }?.let { setProperty("keyAlias", it) }
+    System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }?.let { setProperty("keyPassword", it) }
 }
 
 val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
@@ -27,7 +32,7 @@ val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
         if (missingKeys.isNotEmpty()) {
             throw GradleException("Fill in keystore.properties before signing a release. Missing: ${missingKeys.joinToString()}")
         }
-        val keystoreFile = rootProject.file(releaseSigningProperties.getProperty("storeFile"))
+        val keystoreFile = releaseSigningProperties.getProperty("storeFile").let { java.io.File(it).takeIf { f -> f.isAbsolute } ?: rootProject.file(it) }
         if (!keystoreFile.isFile) {
             throw GradleException("Release keystore does not exist. Check storeFile in keystore.properties.")
         }
@@ -62,8 +67,8 @@ android {
         applicationId = "com.socrateslever.alarmeaqui"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2611190
-        versionName = "1.5.2"
+        versionCode = 2612260
+        versionName = "1.5.3"
         
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties.getProperty("maps.apiKey") ?: ""
         manifestPlaceholders["appName"] = "@string/app_name"
@@ -75,7 +80,7 @@ android {
     signingConfigs {
         create("release") {
             releaseSigningProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let {
-                storeFile = rootProject.file(it)
+                storeFile = java.io.File(it).takeIf { f -> f.isAbsolute } ?: rootProject.file(it)
             }
             storePassword = releaseSigningProperties.getProperty("storePassword")
             keyAlias = releaseSigningProperties.getProperty("keyAlias")
