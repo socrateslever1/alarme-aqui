@@ -46,6 +46,12 @@ ativados.
    Sem chave o app compila, mas o mapa fica em branco e a busca de lugares
    não funciona.
 
+   No CI/release, a chave vem do secret do GitHub `MAPS_API_KEY`
+   (Settings > Secrets and variables > Actions) e é lida da variável de
+   ambiente `MAPS_API_KEY` no build — nenhuma chave é commitada no repo.
+   Restrinja a chave no Google Cloud ao package
+   `com.socrateslever.alarmeaqui` + SHA-1 do certificado de assinatura.
+
 2. Compile o debug:
 
    ```sh
