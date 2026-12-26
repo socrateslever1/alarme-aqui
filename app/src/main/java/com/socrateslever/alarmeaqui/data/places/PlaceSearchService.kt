@@ -45,9 +45,13 @@ class AndroidPlaceSearchService @Inject constructor(
     @ApplicationContext context: Context
 ) : PlaceSearchService {
     private val appContext = context.applicationContext
-    private val placesClient = Places.createClient(context)
+    // Null when no Google Maps key is configured (Places not initialized);
+    // entry points return empty results instead of crashing.
+    private val placesClient by lazy { if (Places.isInitialized()) Places.createClient(context) else null }
 
-    override suspend fun search(query: String, locationBiasCenter: LatLng?): List<PlaceCandidate> = coroutineScope {
+    override suspend fun search(query: String, locationBiasCenter: LatLng?): List<PlaceCandidate> {
+        if (placesClient == null) return emptyList()
+        return coroutineScope {
         Log.d(TAG, "Searching shared place query=$query")
         val fields = listOf(
             Place.Field.ID,
@@ -66,7 +70,7 @@ class AndroidPlaceSearchService @Inject constructor(
             .build()
 
         val response = suspendCancellableCoroutine { continuation ->
-            placesClient.searchByText(request)
+            placesClient!!.searchByText(request)
                 .addOnSuccessListener { response ->
                     if (continuation.isActive) continuation.resume(response)
                 }
@@ -89,6 +93,7 @@ class AndroidPlaceSearchService @Inject constructor(
         val candidates = fetchCandidatePhotos(places)
         Log.d(TAG, "Shared place search succeeded count=${candidates.size}")
         candidates
+        }
     }
 
     private suspend fun fetchCandidatePhotos(
@@ -118,7 +123,7 @@ class AndroidPlaceSearchService @Inject constructor(
             .setMaxHeight(PHOTO_MAX_HEIGHT)
             .build()
         val uri = suspendCancellableCoroutine { continuation ->
-            placesClient.fetchResolvedPhotoUri(request)
+            placesClient!!.fetchResolvedPhotoUri(request)
                 .addOnSuccessListener { response ->
                     if (continuation.isActive) continuation.resume(response.uri)
                 }

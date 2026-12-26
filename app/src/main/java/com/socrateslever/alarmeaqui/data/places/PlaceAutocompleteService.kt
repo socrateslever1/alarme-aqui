@@ -59,7 +59,9 @@ class AndroidPlaceAutocompleteService @Inject constructor(
     @ApplicationContext context: Context
 ) : PlaceAutocompleteService {
     private val appContext = context.applicationContext
-    private val placesClient = Places.createClient(context)
+    // Null when no Google Maps key is configured (Places not initialized);
+    // entry points return empty results instead of crashing.
+    private val placesClient by lazy { if (Places.isInitialized()) Places.createClient(context) else null }
     private val sessions = ConcurrentHashMap<String, AutocompleteSessionToken>()
 
     override fun startSession(): String {
@@ -77,6 +79,7 @@ class AndroidPlaceAutocompleteService @Inject constructor(
         locationBiasCenter: LatLng?,
         sessionId: String
     ): List<PlaceSuggestion> {
+        if (placesClient == null) return emptyList()
         val token = sessions[sessionId] ?: return emptyList()
         val request = FindAutocompletePredictionsRequest.builder()
             .setQuery(query)
@@ -90,7 +93,7 @@ class AndroidPlaceAutocompleteService @Inject constructor(
             .build()
 
         return suspendCancellableCoroutine { continuation ->
-            placesClient.findAutocompletePredictions(request)
+            placesClient!!.findAutocompletePredictions(request)
                 .addOnSuccessListener { response ->
                     if (continuation.isActive) {
                         continuation.resume(
@@ -144,7 +147,7 @@ class AndroidPlaceAutocompleteService @Inject constructor(
             .apply { sessionToken?.let(::setSessionToken) }
             .build()
         val place = suspendCancellableCoroutine { continuation ->
-            placesClient.fetchPlace(request)
+            placesClient!!.fetchPlace(request)
                 .addOnSuccessListener { response ->
                     if (continuation.isActive) continuation.resume(response.place)
                 }
@@ -173,7 +176,7 @@ class AndroidPlaceAutocompleteService @Inject constructor(
             .setMaxHeight(PHOTO_MAX_HEIGHT)
             .build()
         val uri = suspendCancellableCoroutine { continuation ->
-            placesClient.fetchResolvedPhotoUri(request)
+            placesClient!!.fetchResolvedPhotoUri(request)
                 .addOnSuccessListener { response ->
                     if (continuation.isActive) continuation.resume(response.uri)
                 }

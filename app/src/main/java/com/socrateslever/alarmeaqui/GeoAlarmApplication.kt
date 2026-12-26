@@ -50,8 +50,11 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
     override fun onCreate() {
         super.onCreate()
 
-        // Initialize Places SDK
-        if (!Places.isInitialized()) {
+        // Initialize Places SDK only when a key is configured: the SDK throws
+        // IllegalArgumentException on an empty key, which crashed the app on open
+        // in builds without a Google Maps key. Search/autocomplete degrade to
+        // empty results instead (see data/places services).
+        if (BuildConfig.GOOGLE_MAPS_API_KEY.isNotBlank() && !Places.isInitialized()) {
             Places.initializeWithNewPlacesApiEnabled(this, BuildConfig.GOOGLE_MAPS_API_KEY)
         }
 

@@ -68,8 +68,8 @@ android {
         applicationId = "com.socrateslever.alarmeaqui"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2612260
-        versionName = "1.5.3"
+        versionCode = 2612261
+        versionName = "1.5.4"
         
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties.getProperty("maps.apiKey") ?: ""
         manifestPlaceholders["appName"] = "@string/app_name"
