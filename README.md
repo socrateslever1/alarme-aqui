@@ -1,5 +1,7 @@
 # Alarme Aqui
 
+<p align="center"><img src="docs/assets/alarme-aqui-icone.webp" alt="Ícone do Alarme Aqui" width="160"></p>
+
 Alarme de chegada por localização para Android: escolha o destino no mapa, defina o raio e durma na viagem — o app alarma quando você estiver chegando. Feito para ônibus, trem e metrô, para descansar sem perder o ponto.
 
 - Alarmes por localização com raio ajustável
