@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 import java.security.KeyStore
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -32,7 +33,7 @@ val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
         if (missingKeys.isNotEmpty()) {
             throw GradleException("Fill in keystore.properties before signing a release. Missing: ${missingKeys.joinToString()}")
         }
-        val keystoreFile = releaseSigningProperties.getProperty("storeFile").let { java.io.File(it).takeIf { f -> f.isAbsolute } ?: rootProject.file(it) }
+        val keystoreFile = releaseSigningProperties.getProperty("storeFile").let { File(it).takeIf { f -> f.isAbsolute } ?: rootProject.file(it) }
         if (!keystoreFile.isFile) {
             throw GradleException("Release keystore does not exist. Check storeFile in keystore.properties.")
         }
@@ -80,7 +81,7 @@ android {
     signingConfigs {
         create("release") {
             releaseSigningProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let {
-                storeFile = java.io.File(it).takeIf { f -> f.isAbsolute } ?: rootProject.file(it)
+                storeFile = File(it).takeIf { f -> f.isAbsolute } ?: rootProject.file(it)
             }
             storePassword = releaseSigningProperties.getProperty("storePassword")
             keyAlias = releaseSigningProperties.getProperty("keyAlias")
