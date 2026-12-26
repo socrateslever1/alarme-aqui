@@ -71,9 +71,10 @@ android {
         versionCode = 2612261
         versionName = "1.5.4"
         
-        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties.getProperty("maps.apiKey") ?: ""
+        val mapsApiKey = System.getenv("MAPS_API_KEY")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("maps.apiKey") ?: ""
+        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
         manifestPlaceholders["appName"] = "@string/app_name"
-        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"${localProperties.getProperty("maps.apiKey") ?: ""}\"")
+        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$mapsApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
