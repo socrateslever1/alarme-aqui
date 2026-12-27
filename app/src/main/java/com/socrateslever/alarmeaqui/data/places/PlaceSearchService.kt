@@ -60,8 +60,10 @@ class AndroidPlaceSearchService @Inject constructor(
             Place.Field.LOCATION,
             Place.Field.PHOTO_METADATAS
         )
+        val appLocale = appContext.resources.configuration.locales[0]
         val request = SearchByTextRequest.builder(query, fields)
             .setMaxResultCount(MAX_RESULTS)
+            .apply { appLocale.country.takeIf { it.isNotBlank() }?.let { setRegionCode(it) } }
             .apply {
                 locationBiasCenter?.let {
                     setLocationBias(CircularBounds.newInstance(it, LOCATION_BIAS_RADIUS_METERS))

@@ -412,7 +412,7 @@ class AlarmEditViewModelTest {
     }
 
     @Test
-    fun `autocomplete starts after two characters and uses map center bias`() = runTest {
+    fun `autocomplete starts after three characters and uses map center bias`() = runTest {
         val suggestion = PlaceSuggestion("one", "台北車站", "台北市", "台北車站 台北市")
         val autocompleteService = FakePlaceAutocompleteService(suggestions = listOf(suggestion))
         val mapCenter = LatLng(25.04, 121.52)
@@ -428,8 +428,12 @@ class AlarmEditViewModelTest {
 
         viewModel.onAction(AlarmEditAction.InAppSearchQueryChanged("台北"))
         advanceUntilIdle()
+        assertTrue(autocompleteService.queries.isEmpty())
 
-        assertEquals(listOf("台北"), autocompleteService.queries)
+        viewModel.onAction(AlarmEditAction.InAppSearchQueryChanged("台北車"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("台北車"), autocompleteService.queries)
         assertEquals(listOf(mapCenter), autocompleteService.locationBiasCenters)
         assertEquals(listOf(suggestion), viewModel.uiState.value.placeSuggestions)
     }
@@ -660,7 +664,8 @@ class AlarmEditViewModelTest {
         widgetUpdater,
         currentLocationRepository,
         placeSearchService,
-        placeAutocompleteService
+        placeAutocompleteService,
+        FakePlaceHistoryStore()
     )
 
     private fun placeCandidate(
@@ -816,4 +821,39 @@ private class FakeScheduleDao(
     override suspend fun getScheduleById(id: String): AlarmSchedule? = null
 
     override suspend fun isAlarmUsedInSchedule(alarmId: String): Boolean = isAlarmUsed
+}
+
+
+private class FakePlaceHistoryStore :
+    com.socrateslever.alarmeaqui.data.PlaceHistoryStore {
+    private val entries =
+        kotlinx.coroutines.flow.MutableStateFlow<List<com.socrateslever.alarmeaqui.data.PlaceHistoryEntry>>(emptyList())
+    override val historyFlow: kotlinx.coroutines.flow.Flow<List<com.socrateslever.alarmeaqui.data.PlaceHistoryEntry>> =
+        entries
+
+    override suspend fun record(
+        name: String,
+        address: String,
+        latitude: Double,
+        longitude: Double,
+        now: Long,
+    ) {
+        entries.value = entries.value + com.socrateslever.alarmeaqui.data.PlaceHistoryEntry(
+            name, address, latitude, longitude, now, 1,
+        )
+    }
+
+    override suspend fun remove(entry: com.socrateslever.alarmeaqui.data.PlaceHistoryEntry) {
+        entries.value = entries.value.filter { it.key != entry.key }
+    }
+
+    override suspend fun recordIfAbsent(name: String, latitude: Double, longitude: Double) {
+        if (entries.value.none { it.name == name }) {
+            record(name, "", latitude, longitude, 0L)
+        }
+    }
+
+    override suspend fun clear() {
+        entries.value = emptyList()
+    }
 }

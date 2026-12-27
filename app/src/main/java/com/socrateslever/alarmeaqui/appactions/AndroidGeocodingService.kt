@@ -13,7 +13,7 @@ class AndroidGeocodingService @Inject constructor(
 
     @Suppress("DEPRECATION")
     override suspend fun geocode(locationQuery: String): GeoCoordinate? = withContext(Dispatchers.IO) {
-        val geocoder = Geocoder(context)
+        val geocoder = Geocoder(context, context.resources.configuration.locales[0])
         val addresses = geocoder.getFromLocationName(locationQuery, 1)
         val address = addresses?.firstOrNull() ?: return@withContext null
         GeoCoordinate(address.latitude, address.longitude)

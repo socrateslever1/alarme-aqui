@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.socrateslever.alarmeaqui.data.Alarm
 import com.socrateslever.alarmeaqui.data.AlarmDataRepository
 import com.socrateslever.alarmeaqui.data.DEFAULT_ALARM_ICON_KEY
+import com.socrateslever.alarmeaqui.data.PlaceHistoryEntry
+import com.socrateslever.alarmeaqui.data.PlaceHistoryRepository
+import com.socrateslever.alarmeaqui.data.PlaceHistoryStore
 import com.socrateslever.alarmeaqui.data.location.CurrentLocationRepository
 import com.socrateslever.alarmeaqui.data.places.PlaceAutocompleteService
 import com.socrateslever.alarmeaqui.data.places.PlaceCandidate
@@ -67,6 +70,7 @@ data class AlarmEditUiState(
     val inAppSearchQuery: String = "",
     val inAppSearchError: Boolean = false,
     val placeSuggestions: List<PlaceSuggestion> = emptyList(),
+    val placeHistory: List<PlaceHistoryEntry> = emptyList(),
     val isLoadingSuggestions: Boolean = false,
     val candidateSource: PlaceCandidateSource? = null
 ) {
@@ -94,6 +98,8 @@ sealed interface AlarmEditAction {
     data class StartInAppSearch(val mapCenter: LatLng) : AlarmEditAction
     data class InAppSearchQueryChanged(val query: String) : AlarmEditAction
     data class PlaceSuggestionSelected(val index: Int) : AlarmEditAction
+    data class PlaceHistorySelected(val entry: PlaceHistoryEntry) : AlarmEditAction
+    data class PlaceHistoryRemoved(val entry: PlaceHistoryEntry) : AlarmEditAction
     data object SubmitInAppSearch : AlarmEditAction
     data object CancelInAppSearch : AlarmEditAction
     data class CandidateChanged(val index: Int) : AlarmEditAction
@@ -122,7 +128,8 @@ class AlarmEditViewModel @Inject constructor(
     private val widgetUpdater: WidgetUpdater,
     private val currentLocationRepository: CurrentLocationRepository,
     private val placeSearchService: PlaceSearchService,
-    private val placeAutocompleteService: PlaceAutocompleteService
+    private val placeAutocompleteService: PlaceAutocompleteService,
+    private val placeHistoryRepository: PlaceHistoryStore
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AlarmEditUiState())
@@ -137,6 +144,7 @@ class AlarmEditViewModel @Inject constructor(
     private var autocompleteRequestVersion = 0
     private var autocompleteJob: Job? = null
     private var autocompleteSessionId: String? = null
+    private var allPlaceHistory: List<PlaceHistoryEntry> = emptyList()
 
     init {
         viewModelScope.launch {
@@ -146,6 +154,23 @@ class AlarmEditViewModel @Inject constructor(
         }
         viewModelScope.launch {
             currentLocationRepository.warmUp()
+        }
+        viewModelScope.launch {
+            // Seed history from destinations already used in saved alarms,
+            // so recents work on first open without any API call.
+            runCatching { repository.getAllAlarmsOneShot() }
+                .getOrDefault(emptyList())
+                .forEach { alarm ->
+                    placeHistoryRepository.recordIfAbsent(
+                        alarm.name, alarm.latitude, alarm.longitude,
+                    )
+                }
+        }
+        viewModelScope.launch {
+            placeHistoryRepository.historyFlow.collect { history ->
+                allPlaceHistory = history
+                refreshFilteredHistory()
+            }
         }
     }
 
@@ -163,6 +188,8 @@ class AlarmEditViewModel @Inject constructor(
             is AlarmEditAction.StartInAppSearch -> startInAppSearch(action.mapCenter)
             is AlarmEditAction.InAppSearchQueryChanged -> updateInAppSearchQuery(action.query)
             is AlarmEditAction.PlaceSuggestionSelected -> selectPlaceSuggestion(action.index)
+            is AlarmEditAction.PlaceHistorySelected -> selectPlaceHistory(action.entry)
+            is AlarmEditAction.PlaceHistoryRemoved -> removePlaceHistory(action.entry)
             AlarmEditAction.SubmitInAppSearch -> submitInAppSearch()
             AlarmEditAction.CancelInAppSearch -> cancelInAppSearch()
             is AlarmEditAction.CandidateChanged -> updateCandidate(action.index)
@@ -256,8 +283,59 @@ class AlarmEditViewModel @Inject constructor(
             isLoadingSuggestions = false,
             placeCandidates = emptyList(),
             currentCandidateIndex = 0,
-            candidateSource = null
+            candidateSource = null,
+            placeHistory = allPlaceHistory,
         )
+    }
+
+    private fun refreshFilteredHistory() {
+        if (_uiState.value.controlMode != AlarmEditControlMode.SearchInput) return
+        _uiState.value = _uiState.value.copy(
+            placeHistory = PlaceHistoryRepository.filter(
+                allPlaceHistory,
+                _uiState.value.inAppSearchQuery,
+            )
+        )
+    }
+
+    /** Tapping a history entry fills the destination with zero API calls. */
+    private fun selectPlaceHistory(entry: PlaceHistoryEntry) {
+        if (_uiState.value.controlMode != AlarmEditControlMode.SearchInput) return
+        autocompleteJob?.cancel()
+        autocompleteRequestVersion += 1
+        autocompleteSessionId?.let(placeAutocompleteService::endSession)
+        autocompleteSessionId = null
+        viewModelScope.launch {
+            placeHistoryRepository.record(
+                entry.name, entry.address, entry.latitude, entry.longitude,
+            )
+        }
+        _uiState.value = _uiState.value.copy(
+            selectedPosition = LatLng(entry.latitude, entry.longitude),
+            searchText = entry.name,
+            name = entry.name,
+            placeCandidates = emptyList(),
+            currentCandidateIndex = 0,
+            controlMode = AlarmEditControlMode.Radius,
+            candidateSource = null,
+            hasUserInteractedWithMap = true,
+            placeSuggestions = emptyList(),
+            isLoadingSuggestions = false,
+        )
+        inAppSearchSnapshot = null
+        inAppSearchBiasCenter = null
+    }
+
+    private fun removePlaceHistory(entry: PlaceHistoryEntry) {
+        viewModelScope.launch { placeHistoryRepository.remove(entry) }
+    }
+
+    private fun recordHistory(name: String, address: String, location: LatLng) {
+        viewModelScope.launch {
+            placeHistoryRepository.record(
+                name, address, location.latitude, location.longitude,
+            )
+        }
     }
 
     private fun updateInAppSearchQuery(query: String) {
@@ -273,7 +351,12 @@ class AlarmEditViewModel @Inject constructor(
     private fun scheduleAutocomplete(query: String) {
         autocompleteJob?.cancel()
         val trimmedQuery = query.trim()
-        if (trimmedQuery.length < MIN_AUTOCOMPLETE_QUERY_LENGTH) {
+        // Local history first: filtering on device costs no API quota.
+        val localMatches = PlaceHistoryRepository.filter(allPlaceHistory, trimmedQuery)
+        _uiState.value = _uiState.value.copy(placeHistory = localMatches)
+        if (trimmedQuery.length < MIN_AUTOCOMPLETE_QUERY_LENGTH ||
+            localMatches.size >= ENOUGH_LOCAL_RESULTS
+        ) {
             autocompleteRequestVersion += 1
             _uiState.value = _uiState.value.copy(
                 placeSuggestions = emptyList(),
@@ -299,9 +382,11 @@ class AlarmEditViewModel @Inject constructor(
                 }
             }.onFailure {
                 if (requestVersion == autocompleteRequestVersion) {
+                    // Never fail silently: show the inline search error.
                     _uiState.value = _uiState.value.copy(
                         placeSuggestions = emptyList(),
-                        isLoadingSuggestions = false
+                        isLoadingSuggestions = false,
+                        inAppSearchError = true,
                     )
                 }
             }
@@ -467,6 +552,7 @@ class AlarmEditViewModel @Inject constructor(
     }
 
     private fun selectSharedPlace(candidate: PlaceCandidate) {
+        recordHistory(candidate.name, candidate.address, candidate.location)
         _uiState.value = _uiState.value.copy(
             selectedPosition = candidate.location,
             searchText = candidate.name,
@@ -488,6 +574,7 @@ class AlarmEditViewModel @Inject constructor(
 
     private fun confirmCandidate() {
         val candidate = _uiState.value.currentCandidate ?: return
+        recordHistory(candidate.name, candidate.address, candidate.location)
         _uiState.value = _uiState.value.copy(
             selectedPosition = candidate.location,
             searchText = candidate.name,
@@ -607,6 +694,12 @@ class AlarmEditViewModel @Inject constructor(
                 )
                 repository.insert(newAlarm)
             }
+            placeHistoryRepository.record(
+                name,
+                state.searchText.takeIf { it.isNotBlank() && it != name }.orEmpty(),
+                position.latitude,
+                position.longitude,
+            )
             widgetUpdater.refreshAll()
             _uiState.value = _uiState.value.copy(
                 isSaved = true,
@@ -650,8 +743,9 @@ class AlarmEditViewModel @Inject constructor(
 
     private companion object {
         const val MAX_PLACE_CANDIDATES = 5
-        const val MIN_AUTOCOMPLETE_QUERY_LENGTH = 2
-        const val AUTOCOMPLETE_DEBOUNCE_MS = 300L
+        const val MIN_AUTOCOMPLETE_QUERY_LENGTH = 3
+        const val AUTOCOMPLETE_DEBOUNCE_MS = 900L
+        const val ENOUGH_LOCAL_RESULTS = 3
     }
 
     private data class InAppSearchSnapshot(

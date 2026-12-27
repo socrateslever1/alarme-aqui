@@ -183,7 +183,7 @@ private fun UpdateBanner(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Card(
@@ -254,7 +254,9 @@ private fun UpdateBanner(
     }
 }
 
+@Composable
 private fun formatMegabytes(bytes: Long): String {
     if (bytes <= 0) return "0 MB"
-    return String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return String.format(locale, "%.1f MB", bytes / 1_000_000.0)
 }

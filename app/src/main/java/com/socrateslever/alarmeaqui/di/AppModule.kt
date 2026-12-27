@@ -13,6 +13,8 @@ import com.socrateslever.alarmeaqui.data.AlarmDao
 import com.socrateslever.alarmeaqui.data.AlarmDataRepository
 import com.socrateslever.alarmeaqui.data.AlarmRepository
 import com.socrateslever.alarmeaqui.data.AppDatabase
+import com.socrateslever.alarmeaqui.data.PlaceHistoryRepository
+import com.socrateslever.alarmeaqui.data.PlaceHistoryStore
 import com.socrateslever.alarmeaqui.data.PlaceReminderDao
 import com.socrateslever.alarmeaqui.data.PlaceReminderDataRepository
 import com.socrateslever.alarmeaqui.data.PlaceReminderAttachmentStore
@@ -74,6 +76,12 @@ object DatabaseModule {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
+    @Binds
+    @Singleton
+    abstract fun bindPlaceHistoryStore(
+        repository: PlaceHistoryRepository
+    ): PlaceHistoryStore
+
     @Binds
     @Singleton
     abstract fun bindAlarmDataRepository(

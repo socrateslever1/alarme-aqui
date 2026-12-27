@@ -81,8 +81,10 @@ class AndroidPlaceAutocompleteService @Inject constructor(
     ): List<PlaceSuggestion> {
         if (placesClient == null) return emptyList()
         val token = sessions[sessionId] ?: return emptyList()
+        val appLocale = appContext.resources.configuration.locales[0]
         val request = FindAutocompletePredictionsRequest.builder()
             .setQuery(query)
+            .apply { appLocale.country.takeIf { it.isNotBlank() }?.let { setRegionCode(it) } }
             .setSessionToken(token)
             .apply {
                 locationBiasCenter?.let {

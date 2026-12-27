@@ -24,7 +24,7 @@ data class DistanceRadiusScale(
             valueRange.endInclusive.toDouble(),
         )
         val stepsFromStart = (clamped - valueRange.start) / stepSize
-        val roundedSteps = floor(stepsFromStart + 0.5 + 1e-9)
+        val roundedSteps = floor(stepsFromStart + 0.5 + 1e-6)
         val snapped = valueRange.start + roundedSteps * stepSize
         return (snapped.coerceIn(
             valueRange.start.toDouble(),
@@ -60,16 +60,16 @@ data class DistanceRadiusScale(
         fun forSystem(system: DistanceUnitSystem): DistanceRadiusScale {
             return when (system) {
                 DistanceUnitSystem.METRIC -> DistanceRadiusScale(
-                    valueRange = 0.5f..5.0f,
-                    steps = 44,
+                    valueRange = 0.1f..5.0f,
+                    steps = 48,
                     metersPerUnit = 1000.0,
                     stepSize = 0.1,
                 )
                 DistanceUnitSystem.IMPERIAL -> DistanceRadiusScale(
-                    valueRange = 0.25f..3.0f,
-                    steps = 10,
+                    valueRange = 0.1f..3.0f,
+                    steps = 28,
                     metersPerUnit = METERS_PER_MILE,
-                    stepSize = 0.25,
+                    stepSize = 0.1,
                 )
             }
         }

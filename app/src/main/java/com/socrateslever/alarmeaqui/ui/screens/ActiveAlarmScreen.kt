@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,7 @@ import com.socrateslever.alarmeaqui.utils.DistanceFormatter
 import kotlinx.coroutines.delay
 import kotlin.math.sqrt
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.RowScope
 import com.socrateslever.alarmeaqui.ui.components.ActionBanner
 import com.socrateslever.alarmeaqui.ui.components.ActionBannerButton
@@ -312,11 +314,11 @@ fun ActiveAlarmScreen(
                 } else if (isFarState) {
                     Text(
                         text = stringResource(R.string.notification_power_saving),
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            // Smaller than displayLarge
+                        style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Bold,
                         ),
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
                     )
                 } else {
                     Text(
@@ -456,7 +458,7 @@ private fun ReliabilityBanner(
                 onClick = onSamsungNowBarLaterClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp),
+                    .heightIn(min = 48.dp),
             )
         }
         if (state == ReliabilityBannerState.BatteryOptimizationWarning ||
@@ -477,7 +479,7 @@ private fun ReliabilityBanner(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp),
+                    .heightIn(min = 48.dp),
             )
         }
     }

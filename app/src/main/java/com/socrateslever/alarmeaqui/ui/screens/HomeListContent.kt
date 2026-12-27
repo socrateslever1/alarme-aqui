@@ -29,6 +29,24 @@ import androidx.compose.ui.unit.dp
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
 import com.socrateslever.alarmeaqui.data.AlarmSchedule
+import com.socrateslever.alarmeaqui.data.AppTheme
+import com.socrateslever.alarmeaqui.data.DistanceUnitSystem
+import com.socrateslever.alarmeaqui.ui.theme.LocalAppTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.Circle
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import com.socrateslever.alarmeaqui.data.ScheduleWithAlarm
 import com.socrateslever.alarmeaqui.ui.components.AlarmList
 import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
@@ -53,6 +71,7 @@ fun HomeListContent(
     onAddAlarm: () -> Unit,
     onAddSchedule: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
+    distanceUnitSystem: DistanceUnitSystem = DistanceUnitSystem.METRIC,
     highlightedAlarmId: String?,
     highlightedScheduleId: String?,
     onHighlightFinished: () -> Unit,
@@ -65,6 +84,9 @@ fun HomeListContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        if (LocalAppTheme.current == AppTheme.MAPA_TOTAL) {
+            FullMapBackground(alarms = state.alarms)
+        }
         AnimatedContent(
             targetState = targetState,
             transitionSpec = {
@@ -86,10 +108,27 @@ fun HomeListContent(
                 }
 
                 HomeListContentState.Empty -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
+                        Text(
+                            text = stringResource(R.string.home_hero_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_hero_empty),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 28.dp),
+                        )
                         Button(
                             onClick = onAddAlarm,
                             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
@@ -119,6 +158,7 @@ fun HomeListContent(
                         onAddAlarm = onAddAlarm,
                         onAddSchedule = onAddSchedule,
                         onOpenWidgetPicker = onOpenWidgetPicker,
+                        distanceUnitSystem = distanceUnitSystem,
                         highlightedAlarmId = highlightedAlarmId,
                         highlightedScheduleId = highlightedScheduleId,
                         onHighlightFinished = onHighlightFinished,
@@ -149,6 +189,44 @@ private fun HomeListContentEmptyPreview() {
                 highlightedScheduleId = null,
                 onHighlightFinished = {},
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun FullMapBackground(alarms: List<Alarm>) {
+    val first = alarms.firstOrNull { it.isEnabled } ?: alarms.firstOrNull()
+    val center = remember(first?.id) {
+        if (first != null) LatLng(first.latitude, first.longitude)
+        else LatLng(-3.1190275, -60.0217314) // Manaus
+    }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(center, 12f)
+    }
+    GoogleMap(
+        modifier = Modifier.fillMaxSize(),
+        cameraPositionState = cameraPositionState,
+        properties = MapProperties(isMyLocationEnabled = false),
+        uiSettings = MapUiSettings(
+            zoomControlsEnabled = false,
+            myLocationButtonEnabled = false,
+            scrollGesturesEnabled = false,
+            zoomGesturesEnabled = false,
+            tiltGesturesEnabled = false,
+            rotationGesturesEnabled = false,
+        ),
+    ) {
+        alarms.forEach { alarm ->
+            val pos = LatLng(alarm.latitude, alarm.longitude)
+            Marker(state = MarkerState(position = pos), title = alarm.name)
+            Circle(
+                center = pos,
+                radius = alarm.radius,
+                fillColor = Color(0xFF0E7C72).copy(alpha = 0.12f),
+                strokeColor = Color(0xFF0E7C72).copy(alpha = 0.8f),
+                strokeWidth = 3f,
             )
         }
     }

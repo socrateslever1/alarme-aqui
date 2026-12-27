@@ -57,9 +57,14 @@ import androidx.compose.ui.unit.dp
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
 import com.socrateslever.alarmeaqui.data.AlarmSchedule
+import com.socrateslever.alarmeaqui.data.DistanceUnitSystem
 import com.socrateslever.alarmeaqui.data.ScheduleWithAlarm
 import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
+import com.socrateslever.alarmeaqui.utils.DistanceFormatter
 import com.socrateslever.alarmeaqui.utils.TimeUtils
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * Displays the list of alarms and schedules with sections.
@@ -76,6 +81,7 @@ fun AlarmList(
     onAddSchedule: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(bottom = 80.dp),
+    distanceUnitSystem: DistanceUnitSystem = DistanceUnitSystem.METRIC,
     highlightedAlarmId: String? = null,
     highlightedScheduleId: String? = null,
     onHighlightFinished: () -> Unit = {},
@@ -89,6 +95,12 @@ fun AlarmList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            HomeHeroCard(
+                nextAlarm = alarms.firstOrNull { it.isEnabled } ?: alarms.firstOrNull(),
+                distanceUnitSystem = distanceUnitSystem,
+            )
+        }
         // Schedules Section
         if (schedules.isNotEmpty() || alarms.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -290,9 +302,13 @@ fun AlarmItem(
             ) {
                 AlarmIconBadge(iconKey = alarm.iconKey)
                 Text(
-                    modifier = Modifier.padding(start = 12.dp),
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .weight(1f),
                     text = alarm.name,
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
 
@@ -371,6 +387,8 @@ fun ScheduleItem(
                 Text(
                     text = alarm.name,
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
 
@@ -429,8 +447,64 @@ fun DashedAddListItem(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false),
             )
+        }
+    }
+}
+
+
+@Composable
+private fun HomeHeroCard(
+    nextAlarm: Alarm?,
+    distanceUnitSystem: DistanceUnitSystem,
+) {
+    val context = LocalContext.current
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.home_hero_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.home_hero_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+            )
+            if (nextAlarm != null) {
+                Text(
+                    text = stringResource(R.string.home_hero_next_alarm),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    text = nextAlarm.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.home_hero_radius,
+                        DistanceFormatter.format(context, nextAlarm.radius, distanceUnitSystem),
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
+                )
+            }
         }
     }
 }

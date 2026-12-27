@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,21 +101,26 @@ fun BottomNavBar(
                             Text(
                                 text = stringResource(tab.labelRes),
                                 modifier = Modifier.padding(start = 8.dp),
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
                             )
                         }
                     }
                 } else {
-                    TextButton(
+                    // Unselected tabs are icon-only so long PT labels
+                    // ("Configurações") never squeeze the bar.
+                    IconButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onClick()
                         },
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Icon(
+                            tab.iconVec,
+                            contentDescription = stringResource(tab.labelRes),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }

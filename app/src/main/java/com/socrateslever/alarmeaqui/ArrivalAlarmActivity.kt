@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.socrateslever.alarmeaqui.appactions.AlarmTurnOffUseCase
+import com.socrateslever.alarmeaqui.data.AppTheme
+import com.socrateslever.alarmeaqui.data.SettingsRepository
+import androidx.compose.runtime.collectAsState
 import com.socrateslever.alarmeaqui.service.GeoAlarmService
 import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
 import com.socrateslever.alarmeaqui.util.ReviewPromptCoordinator
@@ -59,6 +62,9 @@ class ArrivalAlarmActivity : AppCompatActivity() {
     @Inject
     lateinit var reviewPromptCoordinator: ReviewPromptCoordinator
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -67,12 +73,14 @@ class ArrivalAlarmActivity : AppCompatActivity() {
 
         val alarmId = intent.getStringExtra(GeoAlarmService.EXTRA_ALARM_ID).orEmpty()
         setContent {
-            GeoAlarmTheme {
+            val appTheme by settingsRepository.appThemeFlow
+                .collectAsState(initial = AppTheme.NOITE)
+            GeoAlarmTheme(appTheme = appTheme) {
                 var isStopping by remember { mutableStateOf(false) }
 
                 ArrivalAlarmContent(
                     isStopping = isStopping,
-                    canStop = alarmId.isNotEmpty(),
+                    canStop = true, // Always stoppable, even without an id.
                     onStopClick = {
                         isStopping = true
                         lifecycleScope.launch {

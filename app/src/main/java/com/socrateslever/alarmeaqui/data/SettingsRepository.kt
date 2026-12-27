@@ -22,6 +22,7 @@ class SettingsRepository @Inject constructor(
         private val RINGTONE_NAME_KEY = stringPreferencesKey("ringtone_name")
         private val PAYMENT_SHORTCUT_KEY = stringPreferencesKey("payment_shortcut")
         private val DISTANCE_UNIT_KEY = stringPreferencesKey("distance_unit")
+        private val APP_THEME_KEY = stringPreferencesKey("app_theme")
         private val SAMSUNG_NOW_BAR_PROMPT_HANDLED_KEY =
             booleanPreferencesKey("samsung_now_bar_prompt_handled")
     }
@@ -42,6 +43,10 @@ class SettingsRepository @Inject constructor(
         context.dataStore.data.map { preferences ->
             DistanceUnitPreference.fromId(preferences[DISTANCE_UNIT_KEY])
         }
+
+    val appThemeFlow: Flow<AppTheme> = context.dataStore.data.map { preferences ->
+        AppTheme.fromId(preferences[APP_THEME_KEY])
+    }
 
     val samsungNowBarPromptHandledFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[SAMSUNG_NOW_BAR_PROMPT_HANDLED_KEY] ?: false
@@ -81,6 +86,12 @@ class SettingsRepository @Inject constructor(
     suspend fun setDistanceUnitPreference(preference: DistanceUnitPreference) {
         context.dataStore.edit { preferences ->
             preferences[DISTANCE_UNIT_KEY] = preference.id
+        }
+    }
+
+    suspend fun setAppTheme(theme: AppTheme) {
+        context.dataStore.edit { preferences ->
+            preferences[APP_THEME_KEY] = theme.id
         }
     }
 

@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.socrateslever.alarmeaqui.R
+import com.socrateslever.alarmeaqui.data.AppTheme
 import com.socrateslever.alarmeaqui.data.DistanceUnitPreference
 import com.socrateslever.alarmeaqui.data.DistanceUnitSystem
 import com.socrateslever.alarmeaqui.data.PaymentShortcut
@@ -108,7 +109,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val PRIVACY_POLICY_URL = "https://jimmy90109.github.io/geo_alarm/privacy-policy.html"
+private const val PRIVACY_POLICY_URL = "https://socrateslever1.github.io/alarme-aqui/privacy-policy.html"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -120,6 +121,7 @@ fun SettingsScreen(
     val ringtoneSettings by viewModel.ringtoneSettings.collectAsStateWithLifecycle()
     val paymentShortcut by viewModel.paymentShortcut.collectAsStateWithLifecycle()
     val distanceUnitPreference by viewModel.distanceUnitPreference.collectAsStateWithLifecycle()
+    val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val currentLanguage = viewModel.currentLanguage
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -245,6 +247,19 @@ fun SettingsScreen(
                             onDistanceUnitClick = {
                                 viewModel.onAction(SettingsAction.DistanceUnitSheetRequested)
                             },
+                            onClearPlaceHistoryClick = {
+                                viewModel.onAction(SettingsAction.PlaceHistoryClearRequested)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    R.string.place_history_cleared,
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SettingsAppearanceSection(
+                            selectedTheme = appTheme,
+                            onThemeSelected = { viewModel.onAction(SettingsAction.ThemeSelected(it)) },
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         SettingsAlarmSection(
@@ -305,6 +320,19 @@ fun SettingsScreen(
                         onDistanceUnitClick = {
                             viewModel.onAction(SettingsAction.DistanceUnitSheetRequested)
                         },
+                        onClearPlaceHistoryClick = {
+                            viewModel.onAction(SettingsAction.PlaceHistoryClearRequested)
+                            android.widget.Toast.makeText(
+                                context,
+                                R.string.place_history_cleared,
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    SettingsAppearanceSection(
+                        selectedTheme = appTheme,
+                        onThemeSelected = { viewModel.onAction(SettingsAction.ThemeSelected(it)) },
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     SettingsAlarmSection(
@@ -567,11 +595,16 @@ private fun SettingsGeneralSection(
     effectiveDistanceUnit: DistanceUnitSystem,
     onLanguageClick: () -> Unit,
     onDistanceUnitClick: () -> Unit,
+    onClearPlaceHistoryClick: () -> Unit = {},
 ) {
     SettingsSectionHeader(title = stringResource(R.string.settings_section_general))
     SettingsCard(
         title = stringResource(R.string.language),
-        value = if (currentLanguage == "zh") stringResource(R.string.locale_zh) else stringResource(R.string.locale_en),
+        value = when (currentLanguage) {
+            "pt" -> stringResource(R.string.locale_pt)
+            "zh" -> stringResource(R.string.locale_zh)
+            else -> stringResource(R.string.locale_en)
+        },
         onClick = onLanguageClick,
     )
     Spacer(modifier = Modifier.height(8.dp))
@@ -582,6 +615,12 @@ private fun SettingsGeneralSection(
             effectiveSystem = effectiveDistanceUnit,
         ),
         onClick = onDistanceUnitClick,
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsCard(
+        title = stringResource(R.string.place_history_clear),
+        value = stringResource(R.string.place_history_clear_value),
+        onClick = onClearPlaceHistoryClick,
     )
 }
 
@@ -1119,12 +1158,6 @@ private fun SettingsAboutSection(
     )
     Spacer(modifier = Modifier.height(8.dp))
     SettingsCard(
-        title = stringResource(R.string.rate_geoalarm),
-        value = stringResource(R.string.open_google_play),
-        onClick = onRateAppClick,
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    SettingsCard(
         title = stringResource(R.string.section_about),
         value = stringResource(R.string.settings_version_label, currentVersion),
         onClick = {},
@@ -1198,7 +1231,13 @@ fun SettingsCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(start = 12.dp),
             )
         }
     }
@@ -1305,6 +1344,98 @@ fun RingtoneSelectionItem(
                 tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
                 modifier = Modifier.padding(start = 16.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun SettingsAppearanceSection(
+    selectedTheme: AppTheme,
+    onThemeSelected: (AppTheme) -> Unit,
+) {
+    SettingsSectionHeader(title = stringResource(R.string.settings_section_appearance))
+    val options = listOf(
+        Triple(AppTheme.NOITE, R.string.theme_noite_name, R.string.theme_noite_desc),
+        Triple(AppTheme.AMANHECER, R.string.theme_amanhecer_name, R.string.theme_amanhecer_desc),
+        Triple(AppTheme.MAPA_TOTAL, R.string.theme_mapa_total_name, R.string.theme_mapa_total_desc),
+    )
+    options.forEachIndexed { index, (theme, nameRes, descRes) ->
+        if (index > 0) Spacer(modifier = Modifier.height(8.dp))
+        val selected = theme == selectedTheme
+        Card(
+            onClick = { onThemeSelected(theme) },
+            colors = CardDefaults.cardColors(
+                containerColor = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                }
+            ),
+            border = if (selected) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(
+                    selected = selected,
+                    role = Role.RadioButton,
+                    onClick = { onThemeSelected(theme) },
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Swatch in the theme's own colors: background + accent.
+                val (bg, accent) = when (theme) {
+                    AppTheme.NOITE -> androidx.compose.ui.graphics.Color(0xFF0B1226) to
+                        androidx.compose.ui.graphics.Color(0xFFFFB340)
+                    AppTheme.AMANHECER -> androidx.compose.ui.graphics.Color(0xFFFAF6EF) to
+                        androidx.compose.ui.graphics.Color(0xFF0E7C72)
+                    AppTheme.MAPA_TOTAL -> androidx.compose.ui.graphics.Color(0xFFDCEAD9) to
+                        androidx.compose.ui.graphics.Color(0xFF17302E)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bg)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(accent)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(nameRes),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(descRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
 }

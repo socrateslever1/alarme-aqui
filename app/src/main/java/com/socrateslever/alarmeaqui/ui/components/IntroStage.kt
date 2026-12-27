@@ -104,7 +104,7 @@ internal fun IntroStartStage(
                     ) {
                         Text(
                             text = pages[page].title,
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                             textAlign = TextAlign.End,
@@ -173,7 +173,11 @@ internal fun IntroStartStage(
                 }
             }
             val languageLabel = stringResource(
-                if (currentLanguage == "zh") R.string.locale_zh else R.string.locale_en
+                when (currentLanguage) {
+                    "pt" -> R.string.locale_pt
+                    "zh" -> R.string.locale_zh
+                    else -> R.string.locale_en
+                }
             )
             val nextLabel = if (isLastPage) {
                 stringResource(R.string.onboarding_start_using)

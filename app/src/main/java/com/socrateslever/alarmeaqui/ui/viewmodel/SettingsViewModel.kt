@@ -10,6 +10,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.socrateslever.alarmeaqui.BuildConfig
 import com.socrateslever.alarmeaqui.data.AlarmDataRepository
+import com.socrateslever.alarmeaqui.data.AppTheme
+import com.socrateslever.alarmeaqui.data.PlaceHistoryStore
 import com.socrateslever.alarmeaqui.data.DistanceUnitPreference
 import com.socrateslever.alarmeaqui.data.PaymentShortcut
 import com.socrateslever.alarmeaqui.data.RingtoneSettings
@@ -41,6 +43,8 @@ data class SettingsUiState(
 
 sealed interface SettingsAction {
     data class LocaleSelected(val languageTag: String) : SettingsAction
+    data class ThemeSelected(val theme: AppTheme) : SettingsAction
+    data object PlaceHistoryClearRequested : SettingsAction
     data object LanguageSheetRequested : SettingsAction
     data object LanguageSheetDismissed : SettingsAction
     data object DistanceUnitSheetRequested : SettingsAction
@@ -69,6 +73,7 @@ class SettingsViewModel @Inject constructor(
     application: Application,
     private val settingsRepository: SettingsRepository,
     private val alarmRepository: AlarmDataRepository,
+    private val placeHistoryStore: PlaceHistoryStore,
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -89,6 +94,13 @@ class SettingsViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = null
+        )
+
+    val appTheme: StateFlow<AppTheme> = settingsRepository.appThemeFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = AppTheme.NOITE,
         )
 
     val distanceUnitPreference: StateFlow<DistanceUnitPreference> =
@@ -133,6 +145,8 @@ class SettingsViewModel @Inject constructor(
     fun onAction(action: SettingsAction) {
         when (action) {
             is SettingsAction.LocaleSelected -> setAppLocale(action.languageTag)
+            is SettingsAction.ThemeSelected -> setAppTheme(action.theme)
+            SettingsAction.PlaceHistoryClearRequested -> clearPlaceHistory()
             SettingsAction.LanguageSheetRequested -> showLanguageSheet()
             SettingsAction.LanguageSheetDismissed -> dismissLanguageSheet()
             SettingsAction.DistanceUnitSheetRequested -> showDistanceUnitSheet()
@@ -154,6 +168,16 @@ class SettingsViewModel @Inject constructor(
                 action.isDefault
             )
             is SettingsAction.PreviewStopRequested -> stopPreview(action.context)
+        }
+    }
+
+    private fun clearPlaceHistory() {
+        viewModelScope.launch { placeHistoryStore.clear() }
+    }
+
+    private fun setAppTheme(theme: AppTheme) {
+        viewModelScope.launch {
+            settingsRepository.setAppTheme(theme)
         }
     }
 

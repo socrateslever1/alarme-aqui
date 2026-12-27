@@ -46,6 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,6 +58,7 @@ class GeoAlarmService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
         const val ACTION_TEST = "ACTION_TEST"
+        const val ACTION_RESTORE = "ACTION_RESTORE"
         const val ACTION_GEOFENCE_TRIGGERED = "ACTION_GEOFENCE_TRIGGERED"
         const val ACTION_NOTIFICATION_DISMISSED = "ACTION_NOTIFICATION_DISMISSED"
         const val ACTION_WARNING_GEOFENCE_TRIGGERED = "ACTION_WARNING_GEOFENCE_TRIGGERED"
@@ -124,7 +126,7 @@ class GeoAlarmService : Service() {
 
     private var vibrator: Vibrator? = null
     private var mediaPlayer: MediaPlayer? = null
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private var serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private val geofenceActionMutex = Mutex()
     private var testJob: Job? = null  // For test mode
 
@@ -167,7 +169,10 @@ class GeoAlarmService : Service() {
         }
 
         when (intent?.action) {
+            null, ACTION_RESTORE -> restoreActiveAlarmOrStop()
+
             ACTION_START -> {
+                ensureServiceScope()
                 if (!isServiceRunning) {
                     alarmId = intent.getStringExtra(EXTRA_ALARM_ID) ?: ""
                     alarmName = intent.getStringExtra(EXTRA_NAME) ?: "GeoAlarm"
@@ -179,6 +184,9 @@ class GeoAlarmService : Service() {
 
                     // totalDistance will be set on first GPS update
                     totalDistance = 0f
+                    latestProgress = 0
+                    latestRemainingDistance = 0
+                    isArrived = false
 
                     startForegroundService()
                     GeoAlarmWidgetRuntimeStore.saveProgress(this, 0, -1)
@@ -216,6 +224,7 @@ class GeoAlarmService : Service() {
             }
 
             ACTION_TEST -> {
+                ensureServiceScope()
                 if (!isServiceRunning) {
                     alarmId = intent.getStringExtra(EXTRA_ALARM_ID) ?: "test"
                     alarmName = intent.getStringExtra(EXTRA_NAME) ?: "Test Alarm"
@@ -255,6 +264,53 @@ class GeoAlarmService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun ensureServiceScope() {
+        if (!serviceScope.isActive) {
+            serviceScope = CoroutineScope(Dispatchers.Main + Job())
+        }
+    }
+
+    /**
+     * After reboot, app update or process death the alarm may still be
+     * enabled in the database with nobody monitoring it. Restore monitoring
+     * for the single enabled alarm, or stop instead of running as a zombie.
+     */
+    private fun restoreActiveAlarmOrStop() {
+        if (isServiceRunning) return
+        ensureServiceScope()
+        // Started via startForegroundService: must go foreground immediately,
+        // even if we then find no enabled alarm and stop.
+        startForegroundService()
+        serviceScope.launch {
+            val activeAlarm = withContext(Dispatchers.IO) {
+                runCatching {
+                    GeoAlarmServiceStartPolicy.selectActiveAlarm(
+                        repository.getAllAlarmsOneShot()
+                    )
+                }.onFailure { error ->
+                    Log.e("GeoAlarmService", "Failed to restore active alarm", error)
+                }.getOrNull()
+            }
+            if (activeAlarm == null) {
+                cleanUpAndStop(alarmId)
+                return@launch
+            }
+            if (isServiceRunning) return@launch
+            alarmId = activeAlarm.id
+            alarmName = activeAlarm.name
+            destLat = activeAlarm.latitude
+            destLng = activeAlarm.longitude
+            radius = activeAlarm.radius
+            startLat = 0.0
+            startLng = 0.0
+            totalDistance = 0f
+            isArrived = false
+            startForegroundService()
+            startSmartHybridMonitoring()
+            isServiceRunning = true
+        }
     }
 
     private fun handleGeofenceAction(action: String) {
@@ -313,6 +369,8 @@ class GeoAlarmService : Service() {
     }
 
     private fun cleanUpAndStop(stoppedAlarmId: String) {
+        isServiceRunning = false
+        isArrived = false
         testJob?.cancel()
         serviceScope.cancel()
         stopGpsUpdates()
@@ -431,6 +489,9 @@ class GeoAlarmService : Service() {
         val newZone = determineZone(distance)
         if (newZone != currentZone) {
             switchToZone(newZone)
+        } else if (newZone == MonitoringZone.NEAR && !isArrived) {
+            // Renew the 10-minute WakeLock while stuck near the destination.
+            WakeLocker.acquire(this)
         }
     }
 
@@ -582,9 +643,11 @@ class GeoAlarmService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun startForegroundService() {
-        latestProgress = 0
-        latestRemainingDistance = 0
-        val notification = buildZoneNotification(currentZone, 0, 0)
+        val notification = buildZoneNotification(
+            currentZone,
+            latestProgress,
+            latestRemainingDistance,
+        )
         updateForegroundNotification(notification)
     }
 

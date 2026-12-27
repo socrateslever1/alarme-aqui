@@ -16,6 +16,8 @@ import com.socrateslever.alarmeaqui.data.SettingsRepository
 import com.socrateslever.alarmeaqui.service.PlaceReminderGeofenceManager
 import dagger.hilt.android.EntryPointAccessors
 import com.google.android.libraries.places.api.Places
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import com.socrateslever.alarmeaqui.widget.GeoAlarmGlanceWidget
 import dagger.hilt.android.HiltAndroidApp
 import kotlin.getValue
@@ -49,18 +51,40 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        applyDefaultLanguageOnce()
 
         // Initialize Places SDK only when a key is configured: the SDK throws
         // IllegalArgumentException on an empty key, which crashed the app on open
         // in builds without a Google Maps key. Search/autocomplete degrade to
         // empty results instead (see data/places services).
         if (BuildConfig.GOOGLE_MAPS_API_KEY.isNotBlank() && !Places.isInitialized()) {
-            Places.initializeWithNewPlacesApiEnabled(this, BuildConfig.GOOGLE_MAPS_API_KEY)
+            Places.initializeWithNewPlacesApiEnabled(
+                this,
+                BuildConfig.GOOGLE_MAPS_API_KEY,
+                resources.configuration.locales[0],
+            )
         }
 
         createNotificationChannel()
         PlaceReminderGeofenceManager(this, placeReminderRepository).syncEnabledReminders()
         observeAlarmChangesAndRefreshWidgets()
+    }
+
+    /**
+     * Alarme Aqui is a Brazilian app: Portuguese (Brazil) is the default.
+     * Applied once; a language the user picks later in Settings is kept.
+     */
+    private fun applyDefaultLanguageOnce() {
+        val prefs = getSharedPreferences("language_default", MODE_PRIVATE)
+        if (prefs.getBoolean("pt_br_default_applied", false)) return
+        prefs.edit().putBoolean("pt_br_default_applied", true).apply()
+        val current = AppCompatDelegate.getApplicationLocales()
+        val currentTag = if (current.isEmpty) "" else current.toLanguageTags()
+        if (!currentTag.startsWith("pt", ignoreCase = true)) {
+            AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags("pt-BR")
+            )
+        }
     }
 
     private fun observeAlarmChangesAndRefreshWidgets() {
@@ -82,10 +106,10 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "geo_alarm_channel",
-                "Geo Alarm Notifications",
+                getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Shows active alarm progress"
+                description = getString(R.string.notification_channel_desc)
             }
             val notificationManager = getSystemService(NotificationManager::class.java)
             notificationManager.createNotificationChannel(channel)

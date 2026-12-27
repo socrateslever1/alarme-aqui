@@ -63,6 +63,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.socrateslever.alarmeaqui.BuildConfig
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
+import com.socrateslever.alarmeaqui.data.AlarmSchedule
 import com.socrateslever.alarmeaqui.data.ScheduleWithAlarm
 import com.socrateslever.alarmeaqui.ui.components.AlreadyAtDestinationDialog
 import com.socrateslever.alarmeaqui.ui.components.BackgroundLocationPermissionDialog
@@ -452,6 +453,7 @@ fun HomeScreen(
                                 ).show()
                             }
                         },
+                        distanceUnitSystem = distanceUnitSystem,
                         highlightedAlarmId = uiState.highlightedAlarmId,
                         highlightedScheduleId = uiState.highlightedScheduleId,
                         onHighlightFinished = { viewModel.onAction(HomeAction.HighlightCleared) },

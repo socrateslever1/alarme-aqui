@@ -184,8 +184,8 @@ class ScheduleManager(private val context: Context) {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "Scheduled Alarms"
-            val descriptionText = "Notifications for scheduled alarms"
+            val name = context.getString(R.string.schedule_notification_channel_name)
+            val descriptionText = context.getString(R.string.schedule_notification_channel_desc)
             val importance = NotificationManager.IMPORTANCE_HIGH
             val channel = NotificationChannel(CHANNEL_ID_SCHEDULE, name, importance).apply {
                 description = descriptionText

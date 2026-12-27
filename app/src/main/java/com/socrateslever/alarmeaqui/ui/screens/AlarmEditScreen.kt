@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
@@ -89,6 +91,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -142,7 +145,10 @@ import com.socrateslever.alarmeaqui.ui.viewmodel.AlarmEditEffect
 import com.socrateslever.alarmeaqui.ui.viewmodel.AlarmEditStep
 import com.socrateslever.alarmeaqui.ui.viewmodel.AlarmEditUiState
 import com.socrateslever.alarmeaqui.ui.viewmodel.AlarmEditViewModel
+import com.socrateslever.alarmeaqui.data.AppTheme
+import com.socrateslever.alarmeaqui.data.PlaceHistoryEntry
 import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
+import com.socrateslever.alarmeaqui.ui.theme.LocalAppTheme
 import com.socrateslever.alarmeaqui.utils.DistanceFormatter
 import com.socrateslever.alarmeaqui.utils.DistanceFormatStyle
 import com.socrateslever.alarmeaqui.utils.DistanceRadiusScale
@@ -162,7 +168,9 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val DefaultMapPosition = LatLng(25.034, 121.564)
+// Manaus: the app is Brazilian; never open the map on another continent
+// when GPS/permission is unavailable.
+private val DefaultMapPosition = LatLng(-3.1190275, -60.0217314)
 private const val INITIAL_LOCATION_FALLBACK_DELAY_MS = 1200L
 internal val LocalDistanceUnitSystem = staticCompositionLocalOf { DistanceUnitSystem.METRIC }
 
@@ -192,14 +200,11 @@ fun AlarmEditScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isDetailsStep = uiState.step == AlarmEditStep.DetailsForm
     var canShowInitialLocationFallback by remember(alarmId) { mutableStateOf(alarmId != null) }
-    var normalizedRadiusKey by remember(alarmId, distanceUnitSystem) {
-        mutableStateOf<String?>(null)
-    }
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(
             uiState.currentLocation ?: DefaultMapPosition,
-            if (uiState.currentLocation != null) 15f else 13f
+            if (uiState.currentLocation != null) 15f else 11f
         )
     }
 
@@ -209,18 +214,8 @@ fun AlarmEditScreen(
         viewModel.onAction(AlarmEditAction.MapLoaded)
     }
 
-    LaunchedEffect(uiState.isLoading, alarmId, distanceUnitSystem) {
-        if (!uiState.isLoading) {
-            val key = "${alarmId ?: "new"}:$distanceUnitSystem"
-            if (normalizedRadiusKey != key) {
-                normalizedRadiusKey = key
-                val snappedRadius = radiusScale.snapDistanceMeters(uiState.radius.toDouble())
-                if (snappedRadius != uiState.radius) {
-                    viewModel.onAction(AlarmEditAction.RadiusChanged(snappedRadius))
-                }
-            }
-        }
-    }
+    // A saved radius is never snapped/changed just by opening the editor;
+    // it only changes when the user moves the slider.
 
     LaunchedEffect(sharedPlaceQuery, sharedPlaceSource) {
         sharedPlaceQuery?.let {
@@ -329,6 +324,8 @@ fun AlarmEditScreen(
                 onSearchSubmit = { viewModel.onAction(AlarmEditAction.SubmitInAppSearch) },
                 onSearchCancel = { viewModel.onAction(AlarmEditAction.CancelInAppSearch) },
                 onSuggestionSelected = { viewModel.onAction(AlarmEditAction.PlaceSuggestionSelected(it)) },
+                onHistorySelected = { viewModel.onAction(AlarmEditAction.PlaceHistorySelected(it)) },
+                onHistoryRemoved = { viewModel.onAction(AlarmEditAction.PlaceHistoryRemoved(it)) },
                 onMapClick = { viewModel.onAction(AlarmEditAction.PositionSelected(it)) },
                 onMapInteracted = { viewModel.onAction(AlarmEditAction.MapInteracted) },
                 onRadiusChange = { viewModel.onAction(AlarmEditAction.RadiusChanged(it)) },
@@ -368,6 +365,8 @@ fun AlarmEditScreen(
                 onSearchSubmit = { viewModel.onAction(AlarmEditAction.SubmitInAppSearch) },
                 onSearchCancel = { viewModel.onAction(AlarmEditAction.CancelInAppSearch) },
                 onSuggestionSelected = { viewModel.onAction(AlarmEditAction.PlaceSuggestionSelected(it)) },
+                onHistorySelected = { viewModel.onAction(AlarmEditAction.PlaceHistorySelected(it)) },
+                onHistoryRemoved = { viewModel.onAction(AlarmEditAction.PlaceHistoryRemoved(it)) },
                 onMapClick = { viewModel.onAction(AlarmEditAction.PositionSelected(it)) },
                 onMapInteracted = { viewModel.onAction(AlarmEditAction.MapInteracted) },
                 onRadiusChange = { viewModel.onAction(AlarmEditAction.RadiusChanged(it)) },
@@ -432,6 +431,8 @@ fun AlarmEditPortraitLayout(
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
     onSuggestionSelected: (Int) -> Unit,
+    onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
+    onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
     onMapInteracted: () -> Unit,
     onRadiusChange: (Float) -> Unit,
@@ -513,6 +514,8 @@ fun AlarmEditPortraitLayout(
                 onSearchSubmit = onSearchSubmit,
                 onSearchCancel = onSearchCancel,
                 onSuggestionSelected = onSuggestionSelected,
+            onHistorySelected = onHistorySelected,
+            onHistoryRemoved = onHistoryRemoved,
                 onMapClick = onMapClick,
                 onMapInteracted = onMapInteracted,
                 onRadiusChange = onRadiusChange,
@@ -556,6 +559,8 @@ fun AlarmEditLandscapeLayout(
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
     onSuggestionSelected: (Int) -> Unit,
+    onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
+    onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
     onMapInteracted: () -> Unit,
     onRadiusChange: (Float) -> Unit,
@@ -641,6 +646,8 @@ fun AlarmEditLandscapeLayout(
                 onSearchSubmit = onSearchSubmit,
                 onSearchCancel = onSearchCancel,
                 onSuggestionSelected = onSuggestionSelected,
+            onHistorySelected = onHistorySelected,
+            onHistoryRemoved = onHistoryRemoved,
                 onMapClick = onMapClick,
                 onMapInteracted = onMapInteracted,
                 onRadiusChange = onRadiusChange,
@@ -680,6 +687,8 @@ private fun AlarmEditPortraitStepOnePage(
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
     onSuggestionSelected: (Int) -> Unit,
+    onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
+    onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
     onMapInteracted: () -> Unit,
     onRadiusChange: (Float) -> Unit,
@@ -736,6 +745,9 @@ private fun AlarmEditPortraitStepOnePage(
         AlarmEditSuggestionList(
             uiState = uiState,
             onSuggestionSelected = onSuggestionSelected,
+            onHistorySelected = onHistorySelected,
+            onHistoryRemoved = onHistoryRemoved,
+            onSearchOnline = onSearchSubmit,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(
@@ -793,6 +805,8 @@ private fun AlarmEditLandscapeStepOnePage(
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
     onSuggestionSelected: (Int) -> Unit,
+    onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
+    onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
     onMapInteracted: () -> Unit,
     onRadiusChange: (Float) -> Unit,
@@ -856,6 +870,9 @@ private fun AlarmEditLandscapeStepOnePage(
                 AlarmEditSuggestionList(
                     uiState = uiState,
                     onSuggestionSelected = onSuggestionSelected,
+                    onHistorySelected = onHistorySelected,
+                    onHistoryRemoved = onHistoryRemoved,
+                    onSearchOnline = onSearchSubmit,
                     modifier = Modifier.padding(top = 8.dp)
                 )
 
@@ -915,6 +932,7 @@ private fun AlarmDetailsForm(
     BoxWithConstraints(
         modifier = modifier
             .background(MaterialTheme.colorScheme.surface)
+            .imePadding()
             .padding(start = startPadding, end = endPadding, bottom = bottomPadding)
     ) {
         val iconAreaMaxHeight = (maxHeight - 220.dp).coerceAtLeast(120.dp)
@@ -943,6 +961,7 @@ private fun AlarmDetailsForm(
                             label = { Text(nameLabel) },
                             placeholder = { Text(namePlaceholder) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -986,6 +1005,7 @@ private fun AlarmDetailsForm(
                     label = { Text(nameLabel) },
                     placeholder = { Text(namePlaceholder) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1117,17 +1137,28 @@ fun AlarmEditMapContent(
     hideForInitialLocation: Boolean = false
 ) {
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalAppTheme.current == AppTheme.NOITE
     var mapProperties by remember { mutableStateOf(MapProperties()) }
-    val hasLocationPermission = remember {
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
+    var hasLocationPermission by remember { mutableStateOf(false) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        fun refreshPermission() {
+            hasLocationPermission =
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+        }
+        refreshPermission()
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refreshPermission()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(darkTheme, hasLocationPermission) {
@@ -1184,7 +1215,7 @@ fun AlarmEditMapContent(
             previewPosition?.let { pos ->
                 Marker(
                     state = MarkerState(position = pos),
-                    title = uiState.currentCandidate?.name ?: "Destination"
+                    title = uiState.currentCandidate?.name ?: stringResource(R.string.destination_marker_title)
                 )
                 if (uiState.controlMode == AlarmEditControlMode.Radius) {
                     Circle(
@@ -1268,11 +1299,17 @@ private fun rememberSystemDisplayCornerRadiusDp(fallback: androidx.compose.ui.un
 private fun AlarmEditSuggestionList(
     uiState: AlarmEditUiState,
     onSuggestionSelected: (Int) -> Unit,
+    onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
+    onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
+    onSearchOnline: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val hasContent = uiState.isLoadingSuggestions ||
+        uiState.placeSuggestions.isNotEmpty() ||
+        uiState.placeHistory.isNotEmpty() ||
+        uiState.inAppSearchQuery.isNotBlank()
     AnimatedVisibility(
-        visible = uiState.controlMode == AlarmEditControlMode.SearchInput &&
-            (uiState.isLoadingSuggestions || uiState.placeSuggestions.isNotEmpty()),
+        visible = uiState.controlMode == AlarmEditControlMode.SearchInput && hasContent,
         modifier = modifier
     ) {
         Card(
@@ -1283,11 +1320,64 @@ private fun AlarmEditSuggestionList(
         ) {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 if (uiState.isLoadingSuggestions) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (uiState.inAppSearchError) {
+                    Text(
+                        text = stringResource(R.string.search_unavailable_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
+                // Local history first: tapping here costs zero API calls.
+                if (uiState.placeHistory.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.place_history_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
+                    )
+                    uiState.placeHistory.forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onHistorySelected(entry) }
+                                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 2,
+                                )
+                                if (entry.address.isNotBlank()) {
+                                    Text(
+                                        text = entry.address,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onHistoryRemoved(entry) },
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.place_history_delete),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
                 }
                 uiState.placeSuggestions.forEachIndexed { index, suggestion ->
                     Column(
@@ -1298,18 +1388,43 @@ private fun AlarmEditSuggestionList(
                     ) {
                         Text(
                             text = suggestion.primaryText,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 2,
                         )
                         if (suggestion.secondaryText.isNotBlank()) {
                             Text(
                                 text = suggestion.secondaryText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
                             )
                         }
                     }
                     if (index != uiState.placeSuggestions.lastIndex) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                    }
+                }
+                if (uiState.inAppSearchQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSearchOnline() }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(R.string.place_history_search_online) +
+                                " \u201C" + uiState.inAppSearchQuery.trim() + "\u201D",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 12.dp),
+                            maxLines = 2,
+                        )
                     }
                 }
             }
@@ -1424,11 +1539,6 @@ private fun AlarmEditTopSearchField(
         singleLine = true,
         isError = showError,
         placeholder = { Text(stringResource(R.string.search_location)) },
-        supportingText = if (showError) {
-            { Text(stringResource(R.string.location_search_failed_inline)) }
-        } else {
-            null
-        },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
             onSearch = {

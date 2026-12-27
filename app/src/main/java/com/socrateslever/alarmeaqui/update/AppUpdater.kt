@@ -63,6 +63,12 @@ object AppUpdater {
     fun checkForUpdate(context: Context, manual: Boolean) {
         val current = _state.value
         if (current is UpdateState.Checking || current is UpdateState.Downloading) return
+        // Automatic re-checks (rotation/recreation) must not throw away a
+        // downloaded update or an error the user has not seen yet.
+        if (!manual && (current is UpdateState.Available ||
+                current is UpdateState.ReadyToInstall ||
+                current is UpdateState.Failed)
+        ) return
         checkJob?.cancel()
         _state.value = UpdateState.Checking(manual)
         val appContext = context.applicationContext
@@ -134,6 +140,8 @@ object AppUpdater {
                 .apply()
         }
         if (current is UpdateState.Downloading) cancelDownload()
+        checkJob?.cancel()
+        checkJob = null
         _state.value = UpdateState.Idle
     }
 

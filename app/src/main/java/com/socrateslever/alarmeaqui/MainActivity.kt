@@ -22,6 +22,10 @@ import com.socrateslever.alarmeaqui.appactions.StartAlarmUseCase
 import com.socrateslever.alarmeaqui.navigation.AppRoutes
 import androidx.navigation.compose.rememberNavController
 import com.socrateslever.alarmeaqui.data.OnboardingRepository
+import com.socrateslever.alarmeaqui.data.SettingsRepository
+import com.socrateslever.alarmeaqui.data.AppTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.socrateslever.alarmeaqui.data.location.CurrentLocationRepository
 import com.socrateslever.alarmeaqui.navigation.AppNavHost
 import com.socrateslever.alarmeaqui.service.GeoAlarmService
@@ -60,6 +64,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var onboardingRepository: OnboardingRepository
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
 
     @Inject
     lateinit var alarmTurnOffUseCase: AlarmTurnOffUseCase
@@ -101,7 +108,9 @@ class MainActivity : AppCompatActivity() {
         val startDestination = resolveStartDestination(hasSeenOnboarding)
 
         setContent {
-            GeoAlarmTheme {
+            val appTheme by settingsRepository.appThemeFlow
+                .collectAsState(initial = AppTheme.NOITE)
+            GeoAlarmTheme(appTheme = appTheme) {
                 val navController = rememberNavController()
                 Box(modifier = Modifier.fillMaxSize()) {
                 AppNavHost(
@@ -125,6 +134,25 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             currentLocationRepository.warmUp()
+        }
+        restoreActiveAlarmMonitoring()
+    }
+
+    /**
+     * If an alarm is still enabled but the monitoring service died (reboot,
+     * app update, process kill), ask it to restore. No-op when nothing is
+     * enabled or the service is already monitoring.
+     */
+    private fun restoreActiveAlarmMonitoring() {
+        val serviceIntent = Intent(this, GeoAlarmService::class.java).apply {
+            action = GeoAlarmService.ACTION_RESTORE
+        }
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
         }
     }
 
@@ -243,11 +271,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 when (result) {
                     is AppActionResult.Success -> {
-                        logAndNotify("APP_ACTION_CREATE_GEO_ALARM_SUCCESS", "Created alarm: ${result.value.name}")
+                        logAndNotify("APP_ACTION_CREATE_GEO_ALARM_SUCCESS", getString(R.string.alarm_created_message, result.value.name))
                     }
 
                     is AppActionResult.Error -> {
-                        logAndNotify(result.code, result.message)
+                        logAndNotify(result.code, localizedAppActionMessage(result.code, result.message))
                     }
                 }
             }
@@ -262,7 +290,7 @@ class MainActivity : AppCompatActivity() {
         val parsedTime = AppActionParsers.parseTime(intent.getStringExtra(AppActionContract.EXTRA_TIME))
 
         if (parsedTime == null) {
-            logAndNotify("ERR_INVALID_TIME", "Invalid time format")
+            logAndNotify("ERR_INVALID_TIME", getString(R.string.invalid_time_format))
             return
         }
 
@@ -277,15 +305,31 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 when (result) {
                     is AppActionResult.Success -> {
-                        logAndNotify("APP_ACTION_CREATE_SCHEDULE_SUCCESS", "Created schedule for $alarmName")
+                        logAndNotify("APP_ACTION_CREATE_SCHEDULE_SUCCESS", getString(R.string.schedule_created_message, alarmName))
                     }
 
                     is AppActionResult.Error -> {
-                        logAndNotify(result.code, result.message)
+                        logAndNotify(result.code, localizedAppActionMessage(result.code, result.message))
                     }
                 }
             }
         }
+    }
+
+    private fun localizedAppActionMessage(code: String, fallback: String): String {
+        val resId = when (code) {
+            "ERR_MISSING_PARAMS" -> R.string.app_action_missing_params
+            "ERR_GEOCODE_FAILED" -> R.string.app_action_unable_resolve_location
+            "ERR_DUPLICATE_ALARM" -> R.string.app_action_alarm_already_exists
+            "ERR_ALARM_NOT_FOUND" -> R.string.app_action_alarm_not_found
+            "ERR_ALARM_AMBIGUOUS" -> R.string.app_action_multiple_alarms
+            "ERR_DUPLICATE_SCHEDULE" -> R.string.app_action_schedule_already_exists
+            "ERR_EXACT_ALARM_PERMISSION_REQUIRED" -> R.string.app_action_exact_alarm_permission
+            "ERR_PRECISE_LOCATION_PERMISSION_REQUIRED" -> R.string.app_action_precise_location_permission
+            "ERR_BACKGROUND_LOCATION_PERMISSION_REQUIRED" -> R.string.app_action_background_location_permission
+            else -> null
+        }
+        return resId?.let { getString(it) } ?: fallback
     }
 
     private fun logAndNotify(code: String, message: String) {
@@ -301,12 +345,12 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 when (result) {
                     is AppActionResult.Success -> {
-                        logAndNotify("APP_ACTION_START_ALARM_SUCCESS", "Started alarm: ${result.value.name}")
+                        logAndNotify("APP_ACTION_START_ALARM_SUCCESS", getString(R.string.alarm_started_message, result.value.name))
                         CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { GeoAlarmGlanceWidget().updateAll(this@MainActivity) }
                     }
 
                     is AppActionResult.Error -> {
-                        logAndNotify(result.code, result.message)
+                        logAndNotify(result.code, localizedAppActionMessage(result.code, result.message))
                     }
                 }
             }
