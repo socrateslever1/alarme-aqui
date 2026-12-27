@@ -68,8 +68,8 @@ android {
         applicationId = "com.socrateslever.alarmeaqui"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2612262
-        versionName = "1.5.5"
+        versionCode = 2612271
+        versionName = "1.5.6"
         
         val mapsApiKey = System.getenv("MAPS_API_KEY")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("maps.apiKey") ?: ""
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
