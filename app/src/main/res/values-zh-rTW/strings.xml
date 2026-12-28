@@ -354,7 +354,7 @@
     <string name="update_downloading_title">正在下載版本 %s</string>
     <string name="update_downloading_message">%1$d%% — %2$s / %3$s</string>
     <string name="update_ready_title">版本 %s 已就緒</string>
-    <string name="update_ready_message">下載完成。點安裝即可覆蓋更新，不必解除安裝。</string>
+    <string name="update_ready_message">已下載完成。點按安裝即可覆蓋更新，鬧鐘會保留。</string>
     <string name="update_install_now">立即安裝</string>
     <string name="update_failed_title">更新發生問題</string>
     <string name="update_failed_no_release">找不到可下載的版本。</string>
@@ -426,4 +426,15 @@
     <string name="settings_gps_diagnostic_title">上次 GPS 位置</string>
     <string name="settings_gps_diagnostic_none">尚未收到位置</string>
     <string name="settings_gps_diagnostic_value">%1$s · %2$d 分鐘前 · %3$s</string>
+    <string name="active_map_loading">地圖載入中…</string>
+    <string name="active_route_road">依道路</string>
+    <string name="active_route_straight">直線距離</string>
+    <string name="active_route_straight_hint">目前沒有道路路線</string>
+    <string name="active_info_eta_short">抵達 %s</string>
+    <string name="active_info_radius_short">半徑 %s</string>
+    <string name="update_available_mobile_message">目前版本 %s。下載約 %s。行動數據需點按才下載；Wi-Fi 會自動下載。</string>
+    <string name="update_failed_invalid">下載的檔案未通過安全檢查，已刪除。請再試一次。</string>
+    <string name="update_auto_mobile_title">在行動數據下載更新</string>
+    <string name="update_auto_mobile_value">關閉：僅在 Wi-Fi 自動下載</string>
+    <string name="update_auto_mobile_on">開啟：行動數據也會自動下載</string>
 </resources>

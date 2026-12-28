@@ -355,7 +355,7 @@
     <string name="update_downloading_title">Downloading version %s</string>
     <string name="update_downloading_message">%1$d%% — %2$s of %3$s</string>
     <string name="update_ready_title">Version %s ready</string>
-    <string name="update_ready_message">Download finished. Tap install to update over the current app, without uninstalling.</string>
+    <string name="update_ready_message">Already downloaded. Tap install to update over the current app, keeping your alarms.</string>
     <string name="update_install_now">Install now</string>
     <string name="update_failed_title">Update problem</string>
     <string name="update_failed_no_release">No version was found to download.</string>
@@ -427,4 +427,15 @@
     <string name="settings_gps_diagnostic_title">Last GPS position</string>
     <string name="settings_gps_diagnostic_none">No position received yet</string>
     <string name="settings_gps_diagnostic_value">%1$s · %2$d min ago · %3$s</string>
+    <string name="active_map_loading">Loading map…</string>
+    <string name="active_route_road">by road</string>
+    <string name="active_route_straight">straight line</string>
+    <string name="active_route_straight_hint">no road route right now</string>
+    <string name="active_info_eta_short">arrival %s</string>
+    <string name="active_info_radius_short">radius %s</string>
+    <string name="update_available_mobile_message">You are on %s. Download is about %s. On mobile data it only downloads when you tap; on Wi-Fi it downloads by itself.</string>
+    <string name="update_failed_invalid">The downloaded file did not pass the safety check and was deleted. Tap try again.</string>
+    <string name="update_auto_mobile_title">Download updates on mobile data</string>
+    <string name="update_auto_mobile_value">Off: automatic download only on Wi-Fi</string>
+    <string name="update_auto_mobile_on">On: downloads by itself on mobile data too</string>
 </resources>

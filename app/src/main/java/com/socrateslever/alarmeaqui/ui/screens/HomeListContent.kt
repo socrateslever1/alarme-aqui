@@ -53,7 +53,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
@@ -495,11 +494,9 @@ private fun FullMapBackground(alarms: List<Alarm>) {
         cameraPositionState = cameraPositionState,
         properties = MapProperties(
             isMyLocationEnabled = hasLocationPermission,
-            // Muted green style: the default Google style read as blown-out
-            // white and made the whole theme feel empty.
-            mapStyleOptions = MapStyleOptions.loadRawResourceStyle(
-                context, R.raw.map_style_mapa,
-            ),
+            // Estilo padrão do Google: o estilo customizado apagava as
+            // ruas e, trocado com o mapa criado, renderizava preto.
+            mapStyleOptions = null,
         ),
         uiSettings = MapUiSettings(
             zoomControlsEnabled = false,

@@ -355,7 +355,7 @@
     <string name="update_downloading_title">Baixando a versão %s</string>
     <string name="update_downloading_message">%1$d%% — %2$s de %3$s</string>
     <string name="update_ready_title">Versão %s pronta</string>
-    <string name="update_ready_message">Download concluído. Toque em instalar para atualizar por cima, sem desinstalar.</string>
+    <string name="update_ready_message">Já está baixada. Toque em instalar para atualizar por cima, mantendo seus alarmes.</string>
     <string name="update_install_now">Instalar agora</string>
     <string name="update_failed_title">Problema na atualização</string>
     <string name="update_failed_no_release">Nenhuma versão foi encontrada para baixar.</string>
@@ -427,4 +427,15 @@
     <string name="settings_gps_diagnostic_title">Última posição do GPS</string>
     <string name="settings_gps_diagnostic_none">Nenhuma posição recebida ainda</string>
     <string name="settings_gps_diagnostic_value">%1$s · há %2$d min · %3$s</string>
+    <string name="active_map_loading">Carregando mapa…</string>
+    <string name="active_route_road">pela estrada</string>
+    <string name="active_route_straight">linha reta</string>
+    <string name="active_route_straight_hint">sem rota pela estrada agora</string>
+    <string name="active_info_eta_short">chegada %s</string>
+    <string name="active_info_radius_short">raio %s</string>
+    <string name="update_available_mobile_message">Você está na %s. O download tem cerca de %s. Nos dados móveis ele só baixa com teu toque; no Wi-Fi baixa sozinho.</string>
+    <string name="update_failed_invalid">O arquivo baixado não passou na conferência de segurança e foi apagado. Toque em tentar de novo.</string>
+    <string name="update_auto_mobile_title">Baixar atualização nos dados móveis</string>
+    <string name="update_auto_mobile_value">Desligado: download automático só no Wi-Fi</string>
+    <string name="update_auto_mobile_on">Ligado: baixa sozinho também nos dados móveis</string>
 </resources>

@@ -42,8 +42,9 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
- * Sino/banner de atualização: aparece ao abrir quando há versão nova,
- * antes de qualquer download. Nada baixa sem o toque do usuário.
+ * Banner de atualização: a versão nova já baixa sozinha no Wi-Fi e o
+ * banner mostra o progresso e, quando pronta, o botão Instalar.
+ * Nos dados móveis, espera o toque em Baixar.
  */
 @Composable
 fun UpdateOverlay(modifier: Modifier = Modifier) {
@@ -103,7 +104,11 @@ fun UpdateOverlay(modifier: Modifier = Modifier) {
             modifier = modifier,
             title = stringResource(R.string.update_available_title, current.info.versionName),
             message = stringResource(
-                R.string.update_available_message,
+                if (AppUpdater.canAutoDownload(context)) {
+                    R.string.update_available_message
+                } else {
+                    R.string.update_available_mobile_message
+                },
                 BuildConfig.VERSION_NAME,
                 formatMegabytes(current.info.sizeBytes),
             ),
@@ -149,6 +154,7 @@ fun UpdateOverlay(modifier: Modifier = Modifier) {
                     FailureKind.NO_RELEASE -> R.string.update_failed_no_release
                     FailureKind.CHECK_FAILED -> R.string.update_failed_check
                     FailureKind.DOWNLOAD_FAILED -> R.string.update_failed_download
+                    FailureKind.INVALID_APK -> R.string.update_failed_invalid
                 }
             ),
             primaryLabel = stringResource(R.string.update_retry),

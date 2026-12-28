@@ -3,7 +3,7 @@
         "elementType": "geometry",
         "stylers": [
             {
-                "color": "#1d2c4d"
+                "color": "#22355e"
             }
         ]
     },
@@ -64,7 +64,7 @@
         "elementType": "geometry",
         "stylers": [
             {
-                "color": "#023e58"
+                "color": "#1b3a52"
             }
         ]
     },
@@ -100,7 +100,7 @@
         "elementType": "geometry.fill",
         "stylers": [
             {
-                "color": "#023e58"
+                "color": "#1b3a52"
             }
         ]
     },
@@ -118,7 +118,7 @@
         "elementType": "geometry",
         "stylers": [
             {
-                "color": "#304a7d"
+                "color": "#4a6db3"
             }
         ]
     },
@@ -145,7 +145,7 @@
         "elementType": "geometry",
         "stylers": [
             {
-                "color": "#2c6675"
+                "color": "#3f8a96"
             }
         ]
     },
@@ -172,7 +172,7 @@
         "elementType": "labels.text.stroke",
         "stylers": [
             {
-                "color": "#023e58"
+                "color": "#1b3a52"
             }
         ]
     },
@@ -217,7 +217,7 @@
         "elementType": "geometry",
         "stylers": [
             {
-                "color": "#0e1626"
+                "color": "#12283f"
             }
         ]
     },

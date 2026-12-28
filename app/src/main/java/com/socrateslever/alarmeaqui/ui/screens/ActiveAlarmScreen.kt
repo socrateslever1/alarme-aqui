@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +84,8 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.Dash
+import com.google.android.gms.maps.model.Gap
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
@@ -102,7 +104,11 @@ import com.socrateslever.alarmeaqui.ui.components.ActionBanner
 import com.socrateslever.alarmeaqui.ui.components.ActionBannerButton
 import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
 import com.socrateslever.alarmeaqui.ui.theme.LocalAppTheme
+import com.socrateslever.alarmeaqui.route.RoadRoute
+import com.socrateslever.alarmeaqui.route.RoutePlanner
 import com.socrateslever.alarmeaqui.utils.DistanceFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -183,6 +189,35 @@ fun ActiveAlarmScreen(
     val isLandscape = LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE
     var showCancelConfirm by remember { mutableStateOf(false) }
     val currentPosition = currentPositionEarly
+    val screenContext = LocalContext.current
+    var roadRoute by remember(alarm.id) { mutableStateOf<RoadRoute?>(null) }
+    var routeTried by remember(alarm.id) { mutableStateOf(false) }
+    // Rota pela estrada (OSRM, sem custo): busca uma vez e só recalcula
+    // a cada 5 km andados ou desvio do traçado — nunca a cada fix.
+    val positionBucket = currentPosition?.let {
+        (it.latitude * 20).toInt() to (it.longitude * 20).toInt()
+    }
+    LaunchedEffect(positionBucket, alarm.id) {
+        val here = currentPosition ?: return@LaunchedEffect
+        val destination = LatLng(alarm.latitude, alarm.longitude)
+        val route = withContext(Dispatchers.IO) {
+            RoutePlanner.routeFor(screenContext, here, destination)
+        }
+        routeTried = true
+        if (route != null) roadRoute = route
+    }
+    val routeRemainingMeters = roadRoute?.let { route ->
+        val traveled = currentPosition?.let {
+            RoutePlanner.haversineMeters(route.origin, it)
+        } ?: 0.0
+        (route.distanceMeters - traveled).coerceAtLeast(0.0)
+    }
+    val displayDistanceMeters = when {
+        isArrived -> effectiveDistanceMeters
+        routeRemainingMeters != null ->
+            (routeRemainingMeters - alarm.radius).toInt().coerceAtLeast(0)
+        else -> effectiveDistanceMeters
+    }
 
     val targetProgress = when {
         isArrived -> 100f
@@ -205,6 +240,7 @@ fun ActiveAlarmScreen(
             ActiveMap(
                 alarm = alarm,
                 currentPosition = currentPosition,
+                roadRoute = roadRoute,
                 modifier = Modifier.fillMaxSize(),
                 fullMap = true,
             )
@@ -260,7 +296,9 @@ fun ActiveAlarmScreen(
             ) {
                 ActiveContent(
                     alarm = alarm,
-                    distanceMeters = effectiveDistanceMeters,
+                    distanceMeters = displayDistanceMeters,
+                    roadRoute = roadRoute,
+                    routeTried = routeTried,
                     distanceUnitSystem = distanceUnitSystem,
                     currentPosition = currentPosition,
                     speedMps = speedMps,
@@ -311,6 +349,8 @@ fun ActiveAlarmScreen(
 private fun ActiveContent(
     alarm: Alarm,
     distanceMeters: Int?,
+    roadRoute: RoadRoute?,
+    routeTried: Boolean,
     distanceUnitSystem: DistanceUnitSystem,
     currentPosition: LatLng?,
     speedMps: Float?,
@@ -330,6 +370,8 @@ private fun ActiveContent(
         InfoCard(
             alarm = alarm,
             distanceMeters = distanceMeters,
+            roadRoute = roadRoute,
+            routeTried = routeTried,
             distanceUnitSystem = distanceUnitSystem,
             speedMps = speedMps,
             progress = progress,
@@ -360,6 +402,7 @@ private fun ActiveContent(
                 MapCard(
                     alarm = alarm,
                     currentPosition = currentPosition,
+                    roadRoute = roadRoute,
                     isSearching = isSearching,
                     modifier = Modifier
                         .weight(1.2f)
@@ -386,6 +429,7 @@ private fun ActiveContent(
             MapCard(
                 alarm = alarm,
                 currentPosition = currentPosition,
+                roadRoute = roadRoute,
                 isSearching = isSearching,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -400,6 +444,7 @@ private fun ActiveContent(
 private fun MapCard(
     alarm: Alarm,
     currentPosition: LatLng?,
+    roadRoute: RoadRoute?,
     isSearching: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -412,6 +457,7 @@ private fun MapCard(
             ActiveMap(
                 alarm = alarm,
                 currentPosition = currentPosition,
+                roadRoute = roadRoute,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isSearching) {
@@ -446,6 +492,7 @@ private fun MapCard(
 private fun ActiveMap(
     alarm: Alarm,
     currentPosition: LatLng?,
+    roadRoute: RoadRoute?,
     modifier: Modifier = Modifier,
     fullMap: Boolean = false,
 ) {
@@ -495,21 +542,26 @@ private fun ActiveMap(
     LaunchedEffect(recenterTick) {
         if (recenterTick > 0) frameCamera()
     }
+    // Mapa preto: trocar o estilo JSON com o mapa já criado faz o
+    // Maps Compose renderizar preto, e estilo customizado em tema claro
+    // apagava as ruas. Só o Noite usa estilo (escuro, ruas claras);
+    // Amanhecer e Mapa total usam o estilo padrão do Google, legível.
+    // O key(appTheme) recria o mapa ao trocar de tema, sem resíduo.
     val properties = remember(appTheme) {
         MapProperties(
             isMyLocationEnabled = false,
-            mapStyleOptions = MapStyleOptions.loadRawResourceStyle(
-                context,
-                when (appTheme) {
-                    AppTheme.NOITE -> R.raw.map_style_dark
-                    AppTheme.AMANHECER -> R.raw.map_style_warm
-                    AppTheme.MAPA_TOTAL -> R.raw.map_style_mapa
-                },
-            ),
+            mapStyleOptions = if (appTheme == AppTheme.NOITE) {
+                MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark)
+            } else {
+                null
+            },
         )
     }
+    var mapLoaded by remember(appTheme) { mutableStateOf(false) }
     Box(modifier = modifier) {
+      key(appTheme) {
         GoogleMap(
+            onMapLoaded = { mapLoaded = true },
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = cameraPositionState,
             properties = properties,
@@ -522,12 +574,24 @@ private fun ActiveMap(
                 rotationGesturesEnabled = false,
             ),
         ) {
-            if (currentPosition != null) {
+            if (roadRoute != null && roadRoute.points.size >= 2) {
+                // Rota de verdade, pela estrada.
+                Polyline(
+                    points = roadRoute.points,
+                    color = Color(0xFF0E7C72),
+                    width = 9f,
+                )
+            } else if (currentPosition != null) {
+                // Sem rota (sem internet/erro): linha reta tracejada,
+                // identificada pelo selo "linha reta" no cartão.
                 Polyline(
                     points = listOf(currentPosition, destination),
                     color = Color(0xFF0E7C72).copy(alpha = 0.75f),
                     width = 6f,
+                    pattern = listOf(Dash(24f), Gap(16f)),
                 )
+            }
+            if (currentPosition != null) {
                 Circle(
                     center = currentPosition,
                     radius = 90.0,
@@ -549,6 +613,24 @@ private fun ActiveMap(
                 strokeWidth = 3f,
             )
         }
+      }
+        if (!mapLoaded) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 14.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.active_map_loading),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                )
+            }
+        }
         if (currentPosition != null) {
             Surface(
                 shape = CircleShape,
@@ -558,7 +640,7 @@ private fun ActiveMap(
                     .align(Alignment.BottomEnd)
                     .padding(
                         end = 12.dp,
-                        bottom = if (fullMap) 210.dp else 12.dp,
+                        bottom = if (fullMap) 150.dp else 12.dp,
                     ),
             ) {
                 IconButton(onClick = { recenterTick++ }) {
@@ -662,6 +744,8 @@ private fun SearchingGpsHelp() {
 private fun InfoCard(
     alarm: Alarm,
     distanceMeters: Int?,
+    roadRoute: RoadRoute?,
+    routeTried: Boolean,
     distanceUnitSystem: DistanceUnitSystem,
     speedMps: Float?,
     progress: Float,
@@ -681,142 +765,141 @@ private fun InfoCard(
         DistanceFormatter.format(context, it.toDouble(), distanceUnitSystem, locale)
     }
     val radiusText = DistanceFormatter.format(context, alarm.radius, distanceUnitSystem, locale)
+    var expanded by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         shadowElevation = 6.dp,
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProgressRing(
                     progress = progress,
                     isSearching = isSearching,
-                    modifier = Modifier.size(96.dp),
+                    modifier = Modifier.size(58.dp),
                 ) {
                     when {
                         isArrived -> Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(26.dp),
                         )
-                        isSearching -> PulsingLocationIcon(size = 32.dp)
+                        isSearching -> PulsingLocationIcon(size = 24.dp)
                         else -> Text(
                             text = "${progress.toInt()}%",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                 }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
                             isArrived -> stringResource(R.string.arrived_status)
                             isSearching -> stringResource(R.string.active_searching_gps)
-                            isFarState -> stringResource(R.string.active_far_title)
                             else -> distanceText.orEmpty()
                         },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = if (isSearching || isFarState || isArrived) {
+                        text = if (isSearching || isArrived) {
                             alarm.name
                         } else {
                             stringResource(R.string.active_until_destination, alarm.name)
                         },
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(10.dp))
-                    StatusChip()
                 }
+                StatusChip()
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
             if (isSearching) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                SearchingGpsHelp()
             } else {
                 LinearProgressIndicator(
                     progress = { (progress / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            Spacer(Modifier.height(8.dp))
-            if (isSearching) {
-                SearchingGpsHelp()
-                Spacer(Modifier.height(8.dp))
-            }
-            Text(
-                text = when {
-                    isSearching -> stringResource(R.string.active_searching_gps_hint)
-                    isFarState -> stringResource(R.string.active_far_hint)
-                    else -> stringResource(R.string.active_progress_value, progress.toInt())
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(14.dp))
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                InfoCell(
-                    label = stringResource(R.string.active_info_distance),
-                    value = distanceText ?: "—",
-                    modifier = Modifier.weight(1f),
-                )
-                InfoCell(
-                    label = stringResource(R.string.active_info_radius),
-                    value = radiusText,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            val etaText = etaText(distanceMeters, speedMps)
-            if (etaText != null || (speedMps != null && speedMps > 1f)) {
-                Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    if (etaText != null) {
-                        InfoCell(
-                            label = stringResource(R.string.active_info_eta),
-                            value = etaText,
-                            modifier = Modifier.weight(1.35f),
-                        )
+                Spacer(Modifier.height(6.dp))
+                // Detalhes secundários numa linha compacta; tocar expande.
+                val eta = etaText(distanceMeters, speedMps, roadRoute)
+                val details = buildList {
+                    if (eta != null) {
+                        add(stringResource(R.string.active_info_eta_short, eta))
                     }
                     if (speedMps != null && speedMps > 1f) {
-                        InfoCell(
-                            label = stringResource(R.string.active_info_speed),
-                            value = stringResource(
+                        add(
+                            stringResource(
                                 R.string.active_speed_value,
                                 (speedMps * 3.6f).toInt(),
-                            ),
-                            modifier = Modifier.weight(0.65f),
+                            )
                         )
                     }
+                    add(stringResource(R.string.active_info_radius_short, radiusText))
+                    add(
+                        stringResource(
+                            if (roadRoute != null) {
+                                R.string.active_route_road
+                            } else {
+                                R.string.active_route_straight
+                            }
+                        )
+                    )
+                }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = details.joinToString("  ·  "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) 3 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (expanded) {
+                    Text(
+                        text = stringResource(
+                            R.string.active_progress_value,
+                            progress.toInt(),
+                        ) + if (routeTried && roadRoute == null) {
+                            " · " + stringResource(R.string.active_route_straight_hint)
+                        } else {
+                            ""
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
             if (isArrived) {
                 Button(
                     onClick = onTurnOffClick,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .widthIn(min = 200.dp, max = 280.dp)
-                        .height(52.dp),
+                        .widthIn(min = 180.dp, max = 260.dp)
+                        .height(48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.notification_turn_off),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -825,18 +908,17 @@ private fun InfoCard(
                     onClick = onCancelClick,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .widthIn(min = 200.dp, max = 280.dp)
-                        .height(52.dp),
+                        .widthIn(min = 180.dp, max = 260.dp)
+                        .height(44.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.cancel_alarm),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
             if (paymentShortcutAvailable) {
-                Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
@@ -851,34 +933,29 @@ private fun InfoCard(
     }
 }
 
+/**
+ * ETA pela rota quando ela existe (duração do OSRM proporcional ao que
+ * falta); senão, pela velocidade atual. Null parado ou sem distância.
+ */
 @Composable
-private fun InfoCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Simple ETA from current speed; null when stopped or without GPS distance. */
-@Composable
-private fun etaText(distanceMeters: Int?, speedMps: Float?): String? {
+private fun etaText(
+    distanceMeters: Int?,
+    speedMps: Float?,
+    roadRoute: RoadRoute?,
+): String? {
     if (distanceMeters == null || distanceMeters <= 0) return null
-    if (speedMps == null || speedMps < 1.5f) return null
     val locale = LocalConfiguration.current.locales[0]
-    val totalMinutes = (distanceMeters / speedMps / 60f).toInt().coerceAtLeast(1)
+    val totalMinutes = when {
+        roadRoute != null && roadRoute.durationSeconds > 0 &&
+            roadRoute.distanceMeters > 0 -> {
+            val fraction = (distanceMeters / roadRoute.distanceMeters)
+                .coerceIn(0.0, 1.0)
+            (roadRoute.durationSeconds * fraction / 60.0).toInt()
+        }
+        speedMps != null && speedMps >= 1.5f ->
+            (distanceMeters / speedMps / 60f).toInt()
+        else -> return null
+    }.coerceAtLeast(1)
     val arrival = SimpleDateFormat("HH:mm", locale)
         .format(Date(System.currentTimeMillis() + totalMinutes * 60_000L))
     val inText = if (totalMinutes < 60) {

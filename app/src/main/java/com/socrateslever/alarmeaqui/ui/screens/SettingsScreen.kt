@@ -1224,6 +1224,54 @@ private fun SettingsAboutSection(
                 .checkForUpdate(updateContext, manual = true)
         },
     )
+    Spacer(modifier = Modifier.height(8.dp))
+    var autoMobile by remember {
+        mutableStateOf(
+            com.socrateslever.alarmeaqui.update.AppUpdater
+                .autoDownloadOnMobile(updateContext)
+        )
+    }
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.update_auto_mobile_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(
+                        if (autoMobile) {
+                            R.string.update_auto_mobile_on
+                        } else {
+                            R.string.update_auto_mobile_value
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = autoMobile,
+                onCheckedChange = { checked ->
+                    autoMobile = checked
+                    com.socrateslever.alarmeaqui.update.AppUpdater
+                        .setAutoDownloadOnMobile(updateContext, checked)
+                },
+            )
+        }
+    }
 }
 
 @Composable
