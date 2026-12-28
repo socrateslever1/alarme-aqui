@@ -50,6 +50,7 @@ import com.socrateslever.alarmeaqui.ui.components.BottomNavBar
 import com.socrateslever.alarmeaqui.ui.components.LanguageSwitchingOverlay
 import com.socrateslever.alarmeaqui.ui.components.NavTab
 import com.socrateslever.alarmeaqui.ui.screens.place_reminders.PlaceReminderListScreen
+import com.socrateslever.alarmeaqui.ui.screens.TimeScreen
 import com.socrateslever.alarmeaqui.ui.viewmodel.HomeViewModel
 import com.socrateslever.alarmeaqui.ui.viewmodel.PlaceReminderListViewModel
 import com.socrateslever.alarmeaqui.ui.viewmodel.SettingsViewModel
@@ -63,6 +64,8 @@ fun MainScreen(
     onAlarmClick: (String) -> Unit,
     onAddSchedule: () -> Unit,
     onScheduleClick: (String) -> Unit,
+    onOpenItineraries: () -> Unit = {},
+    onOpenDangers: () -> Unit = {},
     onAddPlaceReminder: () -> Unit,
     onPlaceReminderClick: (String) -> Unit,
     highlightedPlaceReminderId: String?,
@@ -77,6 +80,7 @@ fun MainScreen(
     // Determine if we are on a top-level tab
     val isSettings = navBackStackEntry?.destination?.hasRoute<MainRoutes.Settings>() == true
     val isPlaceReminders = navBackStackEntry?.destination?.hasRoute<MainRoutes.PlaceReminders>() == true
+    val isTime = navBackStackEntry?.destination?.hasRoute<MainRoutes.Time>() == true
 
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -91,6 +95,7 @@ fun MainScreen(
     val currentTab = when {
         isSettings -> NavTab.SETTINGS
         isPlaceReminders -> NavTab.REMINDERS
+        isTime -> NavTab.TIME
         else -> NavTab.HOME
     }
     val showRemindersBadge = !hasSeenPlaceReminderTab && !isPlaceReminders
@@ -119,6 +124,18 @@ fun MainScreen(
     val onHomeClick: () -> Unit = {
         if (currentTab != NavTab.HOME) {
             navController.navigate(MainRoutes.Home) {
+                popUpTo(navController.graph.id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    val onTimeClick: () -> Unit = {
+        if (currentTab != NavTab.TIME) {
+            navController.navigate(MainRoutes.Time) {
                 popUpTo(navController.graph.id) {
                     saveState = true
                 }
@@ -176,6 +193,7 @@ fun MainScreen(
                 AppNavigationRail(
                     currentTab = currentTab,
                     onHomeClick = onHomeClick,
+                    onTimeClick = onTimeClick,
                     onRemindersClick = onRemindersClick,
                     onSettingsClick = onSettingsClick,
                     showRemindersBadge = showRemindersBadge,
@@ -196,6 +214,8 @@ fun MainScreen(
                         highlightedPlaceReminderId = highlightedPlaceReminderId,
                         onPlaceReminderHighlightFinished = onPlaceReminderHighlightFinished,
                         onOpenOnboarding = onOpenOnboarding,
+                        onOpenItineraries = onOpenItineraries,
+                        onOpenDangers = onOpenDangers,
                         onReviewHostReadyChanged = onReviewHostReadyChanged,
                         isLandscape = true
                     )
@@ -219,6 +239,8 @@ fun MainScreen(
                     highlightedPlaceReminderId = highlightedPlaceReminderId,
                     onPlaceReminderHighlightFinished = onPlaceReminderHighlightFinished,
                     onOpenOnboarding = onOpenOnboarding,
+                    onOpenItineraries = onOpenItineraries,
+                    onOpenDangers = onOpenDangers,
                     onReviewHostReadyChanged = onReviewHostReadyChanged,
                     isLandscape = false
                 )
@@ -226,6 +248,7 @@ fun MainScreen(
                 BottomNavBar(
                     currentTab = currentTab,
                     onHomeClick = onHomeClick,
+                    onTimeClick = onTimeClick,
                     onRemindersClick = onRemindersClick,
                     onSettingsClick = onSettingsClick,
                     showRemindersBadge = showRemindersBadge,
@@ -261,6 +284,8 @@ fun MainNavHost(
     highlightedPlaceReminderId: String?,
     onPlaceReminderHighlightFinished: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenItineraries: () -> Unit = {},
+    onOpenDangers: () -> Unit = {},
     onReviewHostReadyChanged: (Boolean) -> Unit,
     isLandscape: Boolean
 ) {
@@ -310,8 +335,14 @@ fun MainNavHost(
                 onAddSchedule = onAddSchedule,
                 onScheduleClick = { schedule -> onScheduleClick(schedule.schedule.id) },
                 onOpenOnboarding = onOpenOnboarding,
+                onOpenItineraries = onOpenItineraries,
+                onOpenDangers = onOpenDangers,
                 isLandscape = isLandscape,
             )
+        }
+
+        composable<MainRoutes.Time> {
+            TimeScreen(isLandscape = isLandscape)
         }
 
         composable<MainRoutes.Settings> {
@@ -335,6 +366,7 @@ fun MainNavHost(
 
 private fun NavDestination.mainTabOrder(): Int = when {
     hasRoute<MainRoutes.Home>() -> NavTab.HOME.ordinal
+    hasRoute<MainRoutes.Time>() -> NavTab.TIME.ordinal
     hasRoute<MainRoutes.PlaceReminders>() -> NavTab.REMINDERS.ordinal
     hasRoute<MainRoutes.Settings>() -> NavTab.SETTINGS.ordinal
     else -> error("Unknown main tab destination: $route")

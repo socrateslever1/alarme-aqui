@@ -45,4 +45,13 @@ sealed interface AppRoutes {
     @Serializable
     data class PlaceReminderDetail(val reminderId: String) : AppRoutes
 
+    @Serializable
+    data object Itineraries : AppRoutes
+
+    @Serializable
+    data class ItineraryEdit(val itineraryId: String? = null) : AppRoutes
+
+    @Serializable
+    data object Dangers : AppRoutes
+
 }

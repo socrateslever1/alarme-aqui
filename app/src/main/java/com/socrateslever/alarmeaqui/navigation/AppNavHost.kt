@@ -37,6 +37,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.socrateslever.alarmeaqui.data.DEFAULT_ALARM_ICON_KEY
 import com.socrateslever.alarmeaqui.ui.screens.AlarmEditScreen
+import com.socrateslever.alarmeaqui.ui.screens.DangersScreen
+import com.socrateslever.alarmeaqui.ui.screens.ItinerariesScreen
+import com.socrateslever.alarmeaqui.ui.screens.ItineraryEditScreen
 import com.socrateslever.alarmeaqui.ui.screens.MainScreen
 import com.socrateslever.alarmeaqui.ui.screens.OnboardingScreen
 import com.socrateslever.alarmeaqui.ui.screens.place_reminders.PlaceReminderDetailScreen
@@ -217,6 +220,12 @@ fun AppNavHost(
                     },
                     onOpenOnboarding = {
                         navController.navigate(AppRoutes.Onboarding)
+                    },
+                    onOpenItineraries = {
+                        navController.navigate(AppRoutes.Itineraries)
+                    },
+                    onOpenDangers = {
+                        navController.navigate(AppRoutes.Dangers)
                     }
                 )
             }
@@ -408,5 +417,37 @@ fun AppNavHost(
                 )
             }
         }
+        composable<AppRoutes.Itineraries> {
+            AnimatedNavScreen {
+                ItinerariesScreen(
+                    onBack = { navController.popBackStack() },
+                    onEdit = { itineraryId ->
+                        navController.navigate(AppRoutes.ItineraryEdit(itineraryId))
+                    },
+                    onStarted = {
+                        navController.popBackStack(AppRoutes.Main, false)
+                    },
+                )
+            }
+        }
+
+        composable<AppRoutes.ItineraryEdit> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoutes.ItineraryEdit>()
+            AnimatedNavScreen {
+                ItineraryEditScreen(
+                    itineraryId = route.itineraryId,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<AppRoutes.Dangers> {
+            AnimatedNavScreen {
+                DangersScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+
     }
 }

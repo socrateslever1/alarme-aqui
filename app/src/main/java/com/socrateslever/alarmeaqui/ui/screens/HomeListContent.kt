@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -64,6 +66,7 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
 import com.socrateslever.alarmeaqui.data.AlarmSchedule
+import com.socrateslever.alarmeaqui.data.DangerPoint
 import com.socrateslever.alarmeaqui.data.AppTheme
 import com.socrateslever.alarmeaqui.data.DistanceUnitSystem
 import com.socrateslever.alarmeaqui.data.ScheduleWithAlarm
@@ -97,6 +100,9 @@ fun HomeListContent(
     highlightedScheduleId: String?,
     onHighlightFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    dangers: List<DangerPoint> = emptyList(),
+    onOpenItineraries: () -> Unit = {},
+    onOpenDangers: () -> Unit = {},
 ) {
     val isFullMap = LocalAppTheme.current == AppTheme.MAPA_TOTAL
     val targetState = when {
@@ -107,7 +113,7 @@ fun HomeListContent(
 
     Box(modifier = modifier.fillMaxSize()) {
         if (isFullMap) {
-            FullMapBackground(alarms = state.alarms)
+            FullMapBackground(alarms = state.alarms, dangers = dangers)
         }
         AnimatedContent(
             targetState = targetState,
@@ -145,6 +151,8 @@ fun HomeListContent(
                             highlightedAlarmId = highlightedAlarmId,
                             highlightedScheduleId = highlightedScheduleId,
                             onHighlightFinished = onHighlightFinished,
+                            onOpenItineraries = onOpenItineraries,
+                            onOpenDangers = onOpenDangers,
                         )
                     } else {
                         Column(
@@ -182,6 +190,12 @@ fun HomeListContent(
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                             }
+                            Box(modifier = Modifier.padding(top = 20.dp)) {
+                                TripHomeSection(
+                                    onOpenItineraries = onOpenItineraries,
+                                    onOpenDangers = onOpenDangers,
+                                )
+                            }
                         }
                     }
                 }
@@ -202,6 +216,8 @@ fun HomeListContent(
                             highlightedAlarmId = highlightedAlarmId,
                             highlightedScheduleId = highlightedScheduleId,
                             onHighlightFinished = onHighlightFinished,
+                            onOpenItineraries = onOpenItineraries,
+                            onOpenDangers = onOpenDangers,
                         )
                     } else {
                         AlarmList(
@@ -219,6 +235,12 @@ fun HomeListContent(
                             highlightedAlarmId = highlightedAlarmId,
                             highlightedScheduleId = highlightedScheduleId,
                             onHighlightFinished = onHighlightFinished,
+                            tripSection = {
+                                TripHomeSection(
+                                    onOpenItineraries = onOpenItineraries,
+                                    onOpenDangers = onOpenDangers,
+                                )
+                            },
                         )
                     }
                 }
@@ -248,6 +270,8 @@ private fun FullMapHome(
     highlightedAlarmId: String?,
     highlightedScheduleId: String?,
     onHighlightFinished: () -> Unit,
+    onOpenItineraries: () -> Unit = {},
+    onOpenDangers: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val nextAlarm = state.alarms.firstOrNull { it.isEnabled } ?: state.alarms.firstOrNull()
@@ -398,6 +422,46 @@ private fun FullMapHome(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = onOpenItineraries,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Route,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.itineraries_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenDangers,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.WarningAmber,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.dangers_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -473,7 +537,7 @@ private fun HomeListContentEmptyPreview() {
 }
 
 @Composable
-private fun FullMapBackground(alarms: List<Alarm>) {
+private fun FullMapBackground(alarms: List<Alarm>, dangers: List<DangerPoint> = emptyList()) {
     val context = LocalContext.current
     val first = alarms.firstOrNull { it.isEnabled } ?: alarms.firstOrNull()
     val center = remember(first?.id) {
@@ -517,6 +581,101 @@ private fun FullMapBackground(alarms: List<Alarm>) {
                 strokeColor = Color(0xFF0E7C72).copy(alpha = 0.8f),
                 strokeWidth = 3f,
             )
+        }
+        dangers.filter { it.isActive }.forEach { danger ->
+            val pos = LatLng(danger.latitude, danger.longitude)
+            Marker(state = MarkerState(position = pos), title = danger.name)
+            Circle(
+                center = pos,
+                radius = danger.radiusMeters,
+                fillColor = Color(0xFFBA2B1E).copy(alpha = 0.14f),
+                strokeColor = Color(0xFFBA2B1E).copy(alpha = 0.85f),
+                strokeWidth = 3f,
+            )
+        }
+    }
+}
+
+/** Seção Viagem da Home: roteiros com paradas e perigos no caminho. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TripHomeSection(
+    onOpenItineraries: () -> Unit,
+    onOpenDangers: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.trip_section_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Card(
+                onClick = onOpenItineraries,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.Route,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.itineraries_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.itineraries_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Card(
+                onClick = onOpenDangers,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        text = stringResource(R.string.dangers_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.dangers_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

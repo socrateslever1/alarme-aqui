@@ -22,7 +22,11 @@ import com.socrateslever.alarmeaqui.data.AlarmSchedule
 import com.socrateslever.alarmeaqui.data.DistanceUnitPreference
 import com.socrateslever.alarmeaqui.data.PaymentShortcut
 import com.socrateslever.alarmeaqui.data.ScheduleWithAlarm
+import com.socrateslever.alarmeaqui.data.DangerPoint
+import com.socrateslever.alarmeaqui.data.Itinerary
+import com.socrateslever.alarmeaqui.data.ItineraryStop
 import com.socrateslever.alarmeaqui.data.SettingsRepository
+import com.socrateslever.alarmeaqui.data.TripRepository
 import com.socrateslever.alarmeaqui.data.location.AlarmActivationPermissionChecker
 import com.socrateslever.alarmeaqui.service.GeoAlarmService
 import com.socrateslever.alarmeaqui.service.GeoAlarmContract
@@ -61,6 +65,10 @@ data class HomeUiState(
     val monitoringLongitude: Double? = null,
     val monitoringSpeedMps: Float? = null,
     val testActiveAlarm: Alarm? = null,
+    // Roteiro ativo e aviso de perigo (expansão 1.6.0)
+    val dangerAlertId: String? = null,
+    val dangerAlertName: String? = null,
+    val dangerAlertDistanceMeters: Double? = null,
     val alarmToDelete: Alarm? = null, // Alarm pending deletion (shows confirmation dialog if not null)
     val highlightedAlarmId: String? = null, // Alarm ID to highlight (flash animation)
     val highlightedScheduleId: String? = null, // Schedule ID to highlight (flash animation)
@@ -112,6 +120,10 @@ sealed interface HomeAction {
     data object ScheduleConflictConfirmed : HomeAction
     data class TestAlarmStarted(val context: Context) : HomeAction
     data object SamsungNowBarPromptHandled : HomeAction
+    data object SkipStopRequested : HomeAction
+    data object SilenceDangerRequested : HomeAction
+    data class MarkDangerHereRequested(val defaultName: String) : HomeAction
+    data object CancelItineraryRequested : HomeAction
 }
 
 /**
@@ -125,6 +137,7 @@ class HomeViewModel @Inject constructor(
     private val alarmTurnOffUseCase: AlarmTurnOffUseCase,
     private val settingsRepository: SettingsRepository,
     private val activationPermissionChecker: AlarmActivationPermissionChecker,
+    private val tripRepository: TripRepository,
 ) : AndroidViewModel(application) {
     private enum class ActivationSettingsKind {
         PRECISE,
@@ -164,6 +177,21 @@ class HomeViewModel @Inject constructor(
                     },
                     monitoringSpeedMps = if (intent.hasExtra(GeoAlarmService.EXTRA_SPEED_MPS)) {
                         intent.getFloatExtra(GeoAlarmService.EXTRA_SPEED_MPS, 0f)
+                    } else {
+                        null
+                    },
+                    dangerAlertId = intent.getStringExtra(
+                        GeoAlarmService.EXTRA_DANGER_ID
+                    ),
+                    dangerAlertName = intent.getStringExtra(
+                        GeoAlarmService.EXTRA_DANGER_NAME
+                    ),
+                    dangerAlertDistanceMeters = if (
+                        intent.hasExtra(GeoAlarmService.EXTRA_DANGER_DISTANCE)
+                    ) {
+                        intent.getDoubleExtra(
+                            GeoAlarmService.EXTRA_DANGER_DISTANCE, 0.0
+                        )
                     } else {
                         null
                     },
@@ -235,6 +263,15 @@ class HomeViewModel @Inject constructor(
             SharingStarted.WhileSubscribed(5000),
             HomeListUiState(),
         )
+    val activeItinerary: StateFlow<Itinerary?> = tripRepository.activeItinerary
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val allItineraryStops: StateFlow<List<ItineraryStop>> =
+        tripRepository.allStops.stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+        )
+    val dangerPoints: StateFlow<List<DangerPoint>> = tripRepository.dangers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val paymentShortcut = settingsRepository.paymentShortcutFlow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -284,6 +321,20 @@ class HomeViewModel @Inject constructor(
             HomeAction.ScheduleConflictConfirmed -> confirmScheduleConflict()
             is HomeAction.TestAlarmStarted -> startTestAlarm(action.context)
             HomeAction.SamsungNowBarPromptHandled -> setSamsungNowBarPromptHandled()
+            HomeAction.SkipStopRequested -> sendServiceAction(
+                GeoAlarmService.ACTION_SKIP_STOP
+            )
+            HomeAction.SilenceDangerRequested -> {
+                sendServiceAction(GeoAlarmService.ACTION_SILENCE_DANGER)
+                _uiState.value = _uiState.value.copy(
+                    dangerAlertId = null,
+                    dangerAlertName = null,
+                    dangerAlertDistanceMeters = null,
+                )
+            }
+            is HomeAction.MarkDangerHereRequested ->
+                markDangerHere(action.defaultName)
+            HomeAction.CancelItineraryRequested -> cancelItinerary()
         }
     }
 
@@ -459,7 +510,7 @@ class HomeViewModel @Inject constructor(
     private fun enableAlarm(alarm: Alarm, alarms: List<Alarm>, context: Context) {
         // Check if any other alarm is enabled
         val anyEnabled = alarms.any { it.isEnabled && it.id != alarm.id }
-        if (anyEnabled) {
+        if (anyEnabled || activeItinerary.value != null) {
             showSingleAlarmDialog()
             return
         }
@@ -656,6 +707,51 @@ class HomeViewModel @Inject constructor(
             }
             
             dismissScheduleConflictDialog()
+        }
+    }
+
+    private fun sendServiceAction(action: String) {
+        val intent = Intent(getApplication(), GeoAlarmService::class.java).apply {
+            this.action = action
+        }
+        runCatching { getApplication<Application>().startService(intent) }
+    }
+
+    /** Um toque na tela ativa: perigo marcado na posição atual. */
+    private fun markDangerHere(defaultName: String) {
+        val lat = _uiState.value.monitoringLatitude
+        val lng = _uiState.value.monitoringLongitude
+        if (lat == null || lng == null) return
+        viewModelScope.launch {
+            tripRepository.saveDanger(
+                DangerPoint(
+                    name = defaultName,
+                    latitude = lat,
+                    longitude = lng,
+                    radiusMeters = 1_000.0,
+                )
+            )
+        }
+    }
+
+    private fun cancelItinerary() {
+        val itinerary = activeItinerary.value ?: return
+        viewModelScope.launch {
+            tripRepository.deactivateItinerary(itinerary.id)
+            val intent = Intent(
+                getApplication(), GeoAlarmService::class.java
+            ).apply {
+                action = GeoAlarmService.ACTION_STOP
+                putExtra(GeoAlarmService.EXTRA_ALARM_ID, itinerary.id)
+            }
+            runCatching { getApplication<Application>().startService(intent) }
+            _uiState.value = _uiState.value.copy(
+                monitoringProgress = 0,
+                monitoringDistance = null,
+                dangerAlertId = null,
+                dangerAlertName = null,
+                dangerAlertDistanceMeters = null,
+            )
         }
     }
 

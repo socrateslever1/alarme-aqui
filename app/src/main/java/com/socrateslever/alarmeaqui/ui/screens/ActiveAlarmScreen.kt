@@ -45,6 +45,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
@@ -97,6 +99,8 @@ import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
+import com.socrateslever.alarmeaqui.data.DangerPoint
+import com.socrateslever.alarmeaqui.data.ItineraryStop
 import com.socrateslever.alarmeaqui.data.AppTheme
 import com.socrateslever.alarmeaqui.data.DistanceUnitSystem
 import com.socrateslever.alarmeaqui.data.PaymentShortcut
@@ -158,8 +162,17 @@ fun ActiveAlarmScreen(
     paymentShortcut: PaymentShortcut? = null,
     paymentShortcutAvailable: Boolean = false,
     onPaymentShortcutClick: () -> Unit = {},
+    stops: List<ItineraryStop> = emptyList(),
+    stopIndex: Int = 0,
+    dangers: List<DangerPoint> = emptyList(),
+    dangerAlertName: String? = null,
+    dangerAlertDistanceMeters: Double? = null,
+    onSkipStop: () -> Unit = {},
+    onSilenceDanger: () -> Unit = {},
+    onMarkDangerHere: () -> Unit = {},
     onStopAlarm: (Boolean) -> Unit,
 ) {
+    val isItinerary = stops.isNotEmpty()
     val appTheme = LocalAppTheme.current
     val currentPositionEarly = if (currentLatitude != null && currentLongitude != null) {
         LatLng(currentLatitude, currentLongitude)
@@ -197,20 +210,40 @@ fun ActiveAlarmScreen(
     val positionBucket = currentPosition?.let {
         (it.latitude * 20).toInt() to (it.longitude * 20).toInt()
     }
-    LaunchedEffect(positionBucket, alarm.id) {
+    val remainingStopsKey = stops.drop(stopIndex).joinToString(",") { it.id }
+    LaunchedEffect(positionBucket, alarm.id, remainingStopsKey) {
         val here = currentPosition ?: return@LaunchedEffect
-        val destination = LatLng(alarm.latitude, alarm.longitude)
         val route = withContext(Dispatchers.IO) {
-            RoutePlanner.routeFor(screenContext, here, destination)
+            if (stops.isNotEmpty()) {
+                RoutePlanner.routeForStops(
+                    screenContext,
+                    here,
+                    stops.drop(stopIndex).map { LatLng(it.latitude, it.longitude) },
+                )
+            } else {
+                RoutePlanner.routeFor(
+                    screenContext, here, LatLng(alarm.latitude, alarm.longitude)
+                )
+            }
         }
         routeTried = true
         if (route != null) roadRoute = route
     }
+    val routeTraveledMeters = roadRoute?.let { route ->
+        currentPosition?.let { RoutePlanner.haversineMeters(route.origin, it) }
+            ?: 0.0
+    } ?: 0.0
     val routeRemainingMeters = roadRoute?.let { route ->
-        val traveled = currentPosition?.let {
-            RoutePlanner.haversineMeters(route.origin, it)
-        } ?: 0.0
-        (route.distanceMeters - traveled).coerceAtLeast(0.0)
+        if (stops.isNotEmpty()) {
+            route.remainingToStopMeters(0, routeTraveledMeters)
+                ?: (route.distanceMeters - routeTraveledMeters)
+                    .coerceAtLeast(0.0)
+        } else {
+            (route.distanceMeters - routeTraveledMeters).coerceAtLeast(0.0)
+        }
+    }
+    val finalRemainingMeters = roadRoute?.let { route ->
+        (route.distanceMeters - routeTraveledMeters).coerceAtLeast(0.0)
     }
     val displayDistanceMeters = when {
         isArrived -> effectiveDistanceMeters
@@ -243,6 +276,8 @@ fun ActiveAlarmScreen(
                 roadRoute = roadRoute,
                 modifier = Modifier.fillMaxSize(),
                 fullMap = true,
+                stops = stops.drop(stopIndex),
+                dangers = dangers,
             )
         } else {
             SubtleTexture()
@@ -275,6 +310,18 @@ fun ActiveAlarmScreen(
                     onSamsungNowBarTroubleshootClick = onSamsungNowBarTroubleshootClick,
                     onSamsungNowBarLaterClick = onSamsungNowBarLaterClick,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
+
+            if (dangerAlertName != null) {
+                DangerBanner(
+                    name = dangerAlertName,
+                    distanceMeters = dangerAlertDistanceMeters,
+                    distanceUnitSystem = distanceUnitSystem,
+                    onSilence = onSilenceDanger,
+                    modifier = Modifier.padding(
+                        start = 20.dp, end = 20.dp, top = 12.dp,
+                    ),
                 )
             }
 
@@ -311,6 +358,12 @@ fun ActiveAlarmScreen(
                     paymentShortcut = paymentShortcut,
                     paymentShortcutAvailable = paymentShortcutAvailable,
                     onPaymentShortcutClick = onPaymentShortcutClick,
+                    stops = stops,
+                    stopIndex = stopIndex,
+                    dangers = dangers,
+                    finalRemainingMeters = finalRemainingMeters,
+                    onSkipStop = onSkipStop,
+                    onMarkDangerHere = onMarkDangerHere,
                     onCancelClick = { showCancelConfirm = true },
                     onTurnOffClick = { onStopAlarm(true) },
                 )
@@ -321,8 +374,22 @@ fun ActiveAlarmScreen(
     if (showCancelConfirm) {
         AlertDialog(
             onDismissRequest = { showCancelConfirm = false },
-            title = { Text(stringResource(R.string.active_cancel_confirm_title)) },
-            text = { Text(stringResource(R.string.active_cancel_confirm_message)) },
+            title = {
+                Text(
+                    stringResource(
+                        if (isItinerary) R.string.itinerary_cancel_confirm_title
+                        else R.string.active_cancel_confirm_title
+                    )
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (isItinerary) R.string.itinerary_cancel_confirm_text
+                        else R.string.active_cancel_confirm_message
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -331,7 +398,10 @@ fun ActiveAlarmScreen(
                     },
                 ) {
                     Text(
-                        text = stringResource(R.string.cancel_alarm),
+                        text = stringResource(
+                            if (isItinerary) R.string.itinerary_cancel
+                            else R.string.cancel_alarm
+                        ),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -363,6 +433,12 @@ private fun ActiveContent(
     paymentShortcut: PaymentShortcut?,
     paymentShortcutAvailable: Boolean,
     onPaymentShortcutClick: () -> Unit,
+    stops: List<ItineraryStop> = emptyList(),
+    stopIndex: Int = 0,
+    dangers: List<DangerPoint> = emptyList(),
+    finalRemainingMeters: Double? = null,
+    onSkipStop: () -> Unit = {},
+    onMarkDangerHere: () -> Unit = {},
     onCancelClick: () -> Unit,
     onTurnOffClick: () -> Unit,
 ) {
@@ -381,6 +457,11 @@ private fun ActiveContent(
             paymentShortcut = paymentShortcut,
             paymentShortcutAvailable = paymentShortcutAvailable,
             onPaymentShortcutClick = onPaymentShortcutClick,
+            stops = stops,
+            stopIndex = stopIndex,
+            finalRemainingMeters = finalRemainingMeters,
+            onSkipStop = onSkipStop,
+            onMarkDangerHere = onMarkDangerHere,
             onCancelClick = onCancelClick,
             onTurnOffClick = onTurnOffClick,
             modifier = cardModifier,
@@ -404,6 +485,8 @@ private fun ActiveContent(
                     currentPosition = currentPosition,
                     roadRoute = roadRoute,
                     isSearching = isSearching,
+                    stops = stops.drop(stopIndex),
+                    dangers = dangers,
                     modifier = Modifier
                         .weight(1.2f)
                         .heightIn(min = 240.dp, max = 420.dp),
@@ -431,6 +514,8 @@ private fun ActiveContent(
                 currentPosition = currentPosition,
                 roadRoute = roadRoute,
                 isSearching = isSearching,
+                stops = stops.drop(stopIndex),
+                dangers = dangers,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(224.dp),
@@ -447,6 +532,8 @@ private fun MapCard(
     roadRoute: RoadRoute?,
     isSearching: Boolean,
     modifier: Modifier = Modifier,
+    stops: List<ItineraryStop> = emptyList(),
+    dangers: List<DangerPoint> = emptyList(),
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -459,6 +546,8 @@ private fun MapCard(
                 currentPosition = currentPosition,
                 roadRoute = roadRoute,
                 modifier = Modifier.fillMaxSize(),
+                stops = stops,
+                dangers = dangers,
             )
             if (isSearching) {
                 Surface(
@@ -495,6 +584,8 @@ private fun ActiveMap(
     roadRoute: RoadRoute?,
     modifier: Modifier = Modifier,
     fullMap: Boolean = false,
+    stops: List<ItineraryStop> = emptyList(),
+    dangers: List<DangerPoint> = emptyList(),
 ) {
     val context = LocalContext.current
     val appTheme = LocalAppTheme.current
@@ -612,6 +703,30 @@ private fun ActiveMap(
                 strokeColor = Color(0xFF0E7C72).copy(alpha = 0.85f),
                 strokeWidth = 3f,
             )
+            // Próximas paradas do roteiro
+            stops.drop(1).forEach { stop ->
+                val pos = LatLng(stop.latitude, stop.longitude)
+                Marker(state = MarkerState(position = pos), title = stop.name)
+                Circle(
+                    center = pos,
+                    radius = stop.radiusMeters,
+                    fillColor = Color(0xFFB97A1E).copy(alpha = 0.12f),
+                    strokeColor = Color(0xFFB97A1E).copy(alpha = 0.85f),
+                    strokeWidth = 3f,
+                )
+            }
+            // Perigos ativos no caminho
+            dangers.filter { it.isActive }.forEach { danger ->
+                val pos = LatLng(danger.latitude, danger.longitude)
+                Marker(state = MarkerState(position = pos), title = danger.name)
+                Circle(
+                    center = pos,
+                    radius = danger.radiusMeters,
+                    fillColor = Color(0xFFBA2B1E).copy(alpha = 0.14f),
+                    strokeColor = Color(0xFFBA2B1E).copy(alpha = 0.85f),
+                    strokeWidth = 3f,
+                )
+            }
         }
       }
         if (!mapLoaded) {
@@ -755,12 +870,19 @@ private fun InfoCard(
     paymentShortcut: PaymentShortcut?,
     paymentShortcutAvailable: Boolean,
     onPaymentShortcutClick: () -> Unit,
+    stops: List<ItineraryStop> = emptyList(),
+    stopIndex: Int = 0,
+    finalRemainingMeters: Double? = null,
+    onSkipStop: () -> Unit = {},
+    onMarkDangerHere: () -> Unit = {},
     onCancelClick: () -> Unit,
     onTurnOffClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
+    val isItinerary = stops.isNotEmpty()
+    var showSkipConfirm by remember { mutableStateOf(false) }
     val distanceText = distanceMeters?.takeIf { it > 0 }?.let {
         DistanceFormatter.format(context, it.toDouble(), distanceUnitSystem, locale)
     }
@@ -888,6 +1010,102 @@ private fun InfoCard(
                 }
             }
 
+            if (isItinerary && !isArrived) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        R.string.itinerary_active_stop,
+                        stopIndex + 1,
+                        stops.size,
+                    ) + stops.drop(stopIndex + 1)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { upcoming ->
+                            " · " + stringResource(
+                                R.string.itinerary_upcoming,
+                                upcoming.joinToString(", ") { it.name },
+                            )
+                        }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val finalStop = stops.lastOrNull()
+                if (finalStop != null && stopIndex < stops.lastIndex) {
+                    val finalEta = etaText(
+                        finalRemainingMeters?.toInt(),
+                        speedMps,
+                        roadRoute,
+                    )
+                    Text(
+                        text = if (finalEta != null) {
+                            stringResource(
+                                R.string.itinerary_final_eta,
+                                finalStop.name,
+                                finalEta,
+                            )
+                        } else if (finalRemainingMeters != null) {
+                            stringResource(
+                                R.string.itinerary_final_distance,
+                                DistanceFormatter.format(
+                                    context,
+                                    finalRemainingMeters,
+                                    distanceUnitSystem,
+                                    locale,
+                                ),
+                            )
+                        } else {
+                            finalStop.name
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (stopIndex < stops.lastIndex) {
+                        OutlinedButton(
+                            onClick = { showSkipConfirm = true },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(R.string.itinerary_skip_stop),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onMarkDangerHere,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            Icons.Filled.WarningAmber,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.danger_mark_here),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
             Spacer(Modifier.height(4.dp))
             if (isArrived) {
                 Button(
@@ -912,10 +1130,28 @@ private fun InfoCard(
                         .height(44.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.cancel_alarm),
+                        text = stringResource(
+                            if (isItinerary) R.string.itinerary_cancel
+                            else R.string.cancel_alarm
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
+                }
+            }
+            if (!isItinerary && !isArrived) {
+                TextButton(
+                    onClick = onMarkDangerHere,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Icon(
+                        Icons.Filled.WarningAmber,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.danger_mark_here))
                 }
             }
             if (paymentShortcutAvailable) {
@@ -928,6 +1164,89 @@ private fun InfoCard(
                         onClick = onPaymentShortcutClick,
                     )
                 }
+            }
+        }
+    }
+    if (showSkipConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSkipConfirm = false },
+            title = { Text(stringResource(R.string.itinerary_skip_confirm_title)) },
+            text = { Text(stringResource(R.string.itinerary_skip_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSkipConfirm = false
+                    onSkipStop()
+                }) {
+                    Text(stringResource(R.string.itinerary_skip_stop))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSkipConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+/** Aviso de perigo na tela ativa: nome, distância e silenciar. */
+@Composable
+private fun DangerBanner(
+    name: String,
+    distanceMeters: Double?,
+    distanceUnitSystem: DistanceUnitSystem,
+    onSilence: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shadowElevation = 4.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.danger_ahead_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (distanceMeters != null) {
+                        stringResource(
+                            R.string.danger_ahead_text,
+                            name,
+                            DistanceFormatter.format(
+                                context, distanceMeters, distanceUnitSystem, locale,
+                            ),
+                        )
+                    } else {
+                        name
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onSilence) {
+                Text(
+                    stringResource(R.string.danger_silence_short),
+                    maxLines = 1,
+                )
             }
         }
     }

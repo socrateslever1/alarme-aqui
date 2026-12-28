@@ -8,6 +8,9 @@ sealed interface MainRoutes {
     data object Home : MainRoutes
 
     @Serializable
+    data object Time : MainRoutes
+
+    @Serializable
     data object PlaceReminders : MainRoutes
     
     @Serializable

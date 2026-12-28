@@ -86,6 +86,7 @@ fun AlarmList(
     highlightedScheduleId: String? = null,
     onHighlightFinished: () -> Unit = {},
     showHero: Boolean = true,
+    tripSection: (@androidx.compose.runtime.Composable () -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -101,6 +102,11 @@ fun AlarmList(
                 nextAlarm = alarms.firstOrNull { it.isEnabled } ?: alarms.firstOrNull(),
                 distanceUnitSystem = distanceUnitSystem,
             )
+        }
+        if (tripSection != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                tripSection()
+            }
         }
         // Schedules Section
         if (schedules.isNotEmpty() || alarms.isNotEmpty()) {

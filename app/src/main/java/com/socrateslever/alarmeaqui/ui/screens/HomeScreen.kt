@@ -108,6 +108,8 @@ fun HomeScreen(
     onAddSchedule: () -> Unit,
     onScheduleClick: (ScheduleWithAlarm) -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenItineraries: () -> Unit = {},
+    onOpenDangers: () -> Unit = {},
     isLandscape: Boolean = false,
 ) {
     val homeListState by viewModel.homeListState.collectAsStateWithLifecycle()
@@ -117,6 +119,17 @@ fun HomeScreen(
     val paymentShortcut by viewModel.paymentShortcut.collectAsStateWithLifecycle()
     val distanceUnitPreference by viewModel.distanceUnitPreference.collectAsStateWithLifecycle()
     val samsungNowBarPromptHandled by viewModel.samsungNowBarPromptHandled.collectAsStateWithLifecycle()
+    val activeItinerary by viewModel.activeItinerary.collectAsStateWithLifecycle()
+    val allItineraryStops by viewModel.allItineraryStops.collectAsStateWithLifecycle()
+    val dangerPoints by viewModel.dangerPoints.collectAsStateWithLifecycle()
+    val activeStops = remember(activeItinerary, allItineraryStops) {
+        activeItinerary?.let { itinerary ->
+            allItineraryStops.filter { it.itineraryId == itinerary.id }
+                .sortedBy { it.position }
+        }.orEmpty()
+    }
+    val activeStopIndex = activeItinerary?.currentStopIndex
+        ?.coerceIn(0, (activeStops.size - 1).coerceAtLeast(0)) ?: 0
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val distanceUnitSystem = remember(configuration, distanceUnitPreference) {
@@ -272,8 +285,22 @@ fun HomeScreen(
         }
     }
 
-    // Check for active alarm
-    val activeAlarm = uiState.testActiveAlarm ?: alarms.find { it.isEnabled }
+    // Check for active alarm (roteiro ativo vira a parada atual)
+    val itineraryAlarm = activeItinerary?.let { itinerary ->
+        activeStops.getOrNull(activeStopIndex)?.let { stop ->
+            com.socrateslever.alarmeaqui.data.Alarm(
+                id = itinerary.id,
+                name = stop.name,
+                latitude = stop.latitude,
+                longitude = stop.longitude,
+                radius = stop.radiusMeters,
+                isEnabled = true,
+            )
+        }
+    }
+    val activeAlarm = uiState.testActiveAlarm
+        ?: alarms.find { it.isEnabled }
+        ?: itineraryAlarm
     val activeAlarmTransition = updateTransition(
         targetState = activeAlarm,
         label = "ActiveAlarmTransition",
@@ -405,14 +432,43 @@ fun HomeScreen(
                         paymentShortcut = effectivePaymentShortcut,
                         paymentShortcutAvailable = installedPaymentShortcuts.isNotEmpty(),
                         onPaymentShortcutClick = { showPaymentShortcutSheet = true },
-                        onStopAlarm = { isArrived ->
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        stops = if (activeItinerary != null) activeStops else emptyList(),
+                        stopIndex = activeStopIndex,
+                        dangers = dangerPoints,
+                        dangerAlertName = uiState.dangerAlertName,
+                        dangerAlertDistanceMeters = uiState.dangerAlertDistanceMeters,
+                        onSkipStop = {
+                            viewModel.onAction(HomeAction.SkipStopRequested)
+                        },
+                        onSilenceDanger = {
+                            viewModel.onAction(HomeAction.SilenceDangerRequested)
+                        },
+                        onMarkDangerHere = {
                             viewModel.onAction(
-                                HomeAction.AlarmDisableRequested(
-                                    alarm = targetAlarm,
-                                    trackArrivedTurnOff = isArrived
+                                HomeAction.MarkDangerHereRequested(
+                                    context.getString(R.string.danger_default_name)
                                 )
                             )
+                            Toast.makeText(
+                                context,
+                                R.string.danger_marked_here,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onStopAlarm = { isArrived ->
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            if (activeItinerary != null) {
+                                viewModel.onAction(
+                                    HomeAction.CancelItineraryRequested
+                                )
+                            } else {
+                                viewModel.onAction(
+                                    HomeAction.AlarmDisableRequested(
+                                        alarm = targetAlarm,
+                                        trackArrivedTurnOff = isArrived
+                                    )
+                                )
+                            }
                         },
                     )
                 } else {
@@ -460,6 +516,9 @@ fun HomeScreen(
                         highlightedAlarmId = uiState.highlightedAlarmId,
                         highlightedScheduleId = uiState.highlightedScheduleId,
                         onHighlightFinished = { viewModel.onAction(HomeAction.HighlightCleared) },
+                        dangers = dangerPoints,
+                        onOpenItineraries = onOpenItineraries,
+                        onOpenDangers = onOpenDangers,
                     )
                 }
             }

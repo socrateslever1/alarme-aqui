@@ -21,6 +21,9 @@ import com.socrateslever.alarmeaqui.data.PlaceReminderAttachmentStore
 import com.socrateslever.alarmeaqui.data.PlaceReminderRepository
 import com.socrateslever.alarmeaqui.data.LocalPlaceReminderAttachmentStore
 import com.socrateslever.alarmeaqui.data.ScheduleDao
+import com.socrateslever.alarmeaqui.data.DangerDao
+import com.socrateslever.alarmeaqui.data.ItineraryDao
+import com.socrateslever.alarmeaqui.data.TimeDao
 import com.socrateslever.alarmeaqui.data.ReviewPromptRepository
 import com.socrateslever.alarmeaqui.data.ReviewPromptStore
 import com.socrateslever.alarmeaqui.data.location.AndroidCurrentLocationClient
@@ -71,6 +74,15 @@ object DatabaseModule {
 
     @Provides
     fun providePlaceReminderDao(database: AppDatabase): PlaceReminderDao = database.placeReminderDao()
+
+    @Provides
+    fun provideItineraryDao(database: AppDatabase): ItineraryDao = database.itineraryDao()
+
+    @Provides
+    fun provideDangerDao(database: AppDatabase): DangerDao = database.dangerDao()
+
+    @Provides
+    fun provideTimeDao(database: AppDatabase): TimeDao = database.timeDao()
 }
 
 @Module

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,6 +43,7 @@ enum class NavTab(
     @StringRes val labelRes: Int, val iconVec: ImageVector
 ) {
     HOME(R.string.tab_alarms, Icons.Filled.Alarm),
+    TIME(R.string.tab_time, Icons.Filled.Timer),
     REMINDERS(R.string.tab_reminders, Icons.Filled.Notifications),
     SETTINGS(R.string.settings, Icons.Filled.Settings)
 }
@@ -52,6 +54,7 @@ fun BottomNavBar(
     modifier: Modifier = Modifier,
     currentTab: NavTab,
     onHomeClick: () -> Unit,
+    onTimeClick: () -> Unit = {},
     onRemindersClick: () -> Unit,
     onSettingsClick: () -> Unit,
     showRemindersBadge: Boolean = false,
@@ -72,6 +75,7 @@ fun BottomNavBar(
             val selected = currentTab == tab
             val onClick = when (tab) {
                 NavTab.HOME -> onHomeClick
+                NavTab.TIME -> onTimeClick
                 NavTab.REMINDERS -> onRemindersClick
                 NavTab.SETTINGS -> onSettingsClick
             }
@@ -145,6 +149,7 @@ fun AppNavigationRail(
     modifier: Modifier = Modifier,
     currentTab: NavTab,
     onHomeClick: () -> Unit,
+    onTimeClick: () -> Unit = {},
     onRemindersClick: () -> Unit,
     onSettingsClick: () -> Unit,
     showRemindersBadge: Boolean = false,
@@ -164,6 +169,7 @@ fun AppNavigationRail(
             val selected = currentTab == tab
             val onClick = when (tab) {
                 NavTab.HOME -> onHomeClick
+                NavTab.TIME -> onTimeClick
                 NavTab.REMINDERS -> onRemindersClick
                 NavTab.SETTINGS -> onSettingsClick
             }

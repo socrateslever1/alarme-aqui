@@ -7,6 +7,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -161,6 +162,28 @@ object AudioUtils {
             Log.e(TAG, "Failed to play alarm sound", e)
             null
         }
+    }
+
+    private var dangerToneGenerator: ToneGenerator? = null
+
+    /**
+     * Aviso de perigo: três apitos secos no canal de alarme (toca no
+     * silencioso), bem diferente do toque contínuo da chegada.
+     * Quem chama agenda as repetições; [stopDangerTone] corta na hora.
+     */
+    fun playDangerTone(context: Context) {
+        ensureAudibleAlarmVolume(context)
+        requestAudioFocus(context)
+        runCatching {
+            if (dangerToneGenerator == null) {
+                dangerToneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+            }
+            dangerToneGenerator?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 700)
+        }.onFailure { Log.e(TAG, "Failed to play danger tone", it) }
+    }
+
+    fun stopDangerTone() {
+        runCatching { dangerToneGenerator?.stopTone() }
     }
 
     /**

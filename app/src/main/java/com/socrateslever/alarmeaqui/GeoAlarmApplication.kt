@@ -13,6 +13,10 @@ import com.socrateslever.alarmeaqui.data.AlarmRepository
 import com.socrateslever.alarmeaqui.data.LocalPlaceReminderAttachmentStore
 import com.socrateslever.alarmeaqui.data.PlaceReminderRepository
 import com.socrateslever.alarmeaqui.data.SettingsRepository
+import com.socrateslever.alarmeaqui.data.TimeRepository
+import com.socrateslever.alarmeaqui.data.TripRepository
+import com.socrateslever.alarmeaqui.service.ForgotGeofenceManager
+import com.socrateslever.alarmeaqui.time.TimeScheduler
 import com.socrateslever.alarmeaqui.service.PlaceReminderGeofenceManager
 import dagger.hilt.android.EntryPointAccessors
 import com.google.android.libraries.places.api.Places
@@ -38,6 +42,10 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
         PlaceReminderRepository(database.placeReminderDao(), LocalPlaceReminderAttachmentStore(this))
     }
     val settingsRepository by lazy { SettingsRepository(this) }
+    val tripRepository by lazy {
+        TripRepository(database.itineraryDao(), database.dangerDao())
+    }
+    val timeRepository by lazy { TimeRepository(database.timeDao()) }
     private val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
     override val appFunctionConfiguration: AppFunctionConfiguration by lazy {
@@ -67,6 +75,12 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
 
         createNotificationChannel()
         PlaceReminderGeofenceManager(this, placeReminderRepository).syncEnabledReminders()
+        // Alarme de horário, temporizadores e "esqueci ligado" voltam
+        // a valer depois de reiniciar/atualizar o app.
+        appScope.launch {
+            runCatching { TimeScheduler(this@GeoAlarmApplication).rescheduleAll() }
+            runCatching { ForgotGeofenceManager(this@GeoAlarmApplication).syncAll() }
+        }
         observeAlarmChangesAndRefreshWidgets()
     }
 
