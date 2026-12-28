@@ -173,7 +173,7 @@ fun PresenceScreen(
                 )
             }
 
-            // Casa inteligente (Tuya): entrada para a tela da Casa.
+            // Casa inteligente: entrada para a tela da Casa.
             item {
                 Card(
                     onClick = onOpenCasa,

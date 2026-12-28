@@ -105,7 +105,7 @@ enum class TuyaErrorKind {
 class TuyaException(
     val kind: TuyaErrorKind,
     val code: Int? = null,
-) : Exception("Tuya: $kind (code=$code)")
+) : Exception("Casa: $kind (code=$code)")
 
 /**
  * Códigos de erro documentados da Tuya IoT Platform. Região errada

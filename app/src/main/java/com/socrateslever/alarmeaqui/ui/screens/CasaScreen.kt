@@ -1,6 +1,8 @@
 package com.socrateslever.alarmeaqui.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +33,10 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Outlet
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.AlertDialog
@@ -75,6 +81,8 @@ import com.socrateslever.alarmeaqui.data.HomeDevice
 import com.socrateslever.alarmeaqui.data.HomeRule
 import com.socrateslever.alarmeaqui.home.HomeAlertMode
 import com.socrateslever.alarmeaqui.home.HomeRuleKind
+import com.socrateslever.alarmeaqui.home.NearbyHomeDevice
+import com.socrateslever.alarmeaqui.home.NearbyKind
 import com.socrateslever.alarmeaqui.home.TuyaRegion
 import com.socrateslever.alarmeaqui.ui.viewmodel.CasaConnection
 import com.socrateslever.alarmeaqui.ui.viewmodel.CasaViewModel
@@ -83,9 +91,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Casa inteligente (Tuya/Smart Life): conectar com as chaves do
- * próprio usuário, ligar/desligar aparelhos e regras de alerta e
- * de chegar/sair. Simulação sempre rotulada, nunca fingindo conexão.
+ * Casa inteligente: reconhecer aparelhos por perto na rede local,
+ * conectar a conta com as chaves do próprio usuário, ligar/desligar
+ * e regras de alerta e de chegar/sair. Simulação sempre rotulada.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -102,6 +110,8 @@ fun CasaScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val maskedAccessId by viewModel.maskedAccessId.collectAsStateWithLifecycle()
+    val nearby by viewModel.nearby.collectAsStateWithLifecycle()
+    val isSearchingNearby by viewModel.isSearchingNearby.collectAsStateWithLifecycle()
     val connectedRegion by viewModel.region.collectAsStateWithLifecycle()
 
     var ruleDevice by remember { mutableStateOf<HomeDevice?>(null) }
@@ -164,6 +174,15 @@ fun CasaScreen(
             }
             if (message != null) {
                 item { FeedbackCard(message!!, isError = false) }
+            }
+
+            item {
+                NearbyCard(
+                    connection = connection,
+                    nearby = nearby,
+                    isSearching = isSearchingNearby,
+                    onSearch = viewModel::searchNearby,
+                )
             }
 
             when (connection) {
@@ -473,7 +492,23 @@ private fun ConnectCard(
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            val context = LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://iot.tuya.com"),
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.home_open_signup))
+            }
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = accessId,
                 onValueChange = { accessId = it },
@@ -551,8 +586,187 @@ private fun ConnectCard(
             ) {
                 Text(stringResource(R.string.home_simulation_enter))
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(R.string.home_compat_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
+}
+
+
+@Composable
+private fun NearbyCard(
+    connection: CasaConnection,
+    nearby: List<NearbyHomeDevice>?,
+    isSearching: Boolean,
+    onSearch: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Sensors,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.home_nearby_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.home_nearby_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onSearch,
+                enabled = !isSearching,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (isSearching) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.home_nearby_searching))
+                } else {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.home_nearby_search))
+                }
+            }
+            if (nearby != null && !isSearching) {
+                Spacer(Modifier.height(12.dp))
+                if (nearby.isEmpty()) {
+                    Text(
+                        stringResource(R.string.home_nearby_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.home_nearby_found, nearby.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    nearby.forEach { device ->
+                        NearbyDeviceRow(device)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(
+                        if (connection == CasaConnection.CONECTADO) {
+                            R.string.home_nearby_honesty_connected
+                        } else {
+                            R.string.home_nearby_honesty
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NearbyDeviceRow(device: NearbyHomeDevice) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Icon(
+            when (device.kind) {
+                NearbyKind.LAMPADA -> Icons.Filled.Lightbulb
+                NearbyKind.INTERRUPTOR -> Icons.Filled.Power
+                NearbyKind.TOMADA -> Icons.Filled.Outlet
+                NearbyKind.TV_MIDIA -> Icons.Filled.Tv
+                NearbyKind.CAIXA_DE_SOM -> Icons.Filled.Speaker
+                NearbyKind.OUTRO -> Icons.Filled.Sensors
+            },
+            contentDescription = null,
+            tint = if (device.isOn == true) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                device.name.ifBlank {
+                    stringResource(R.string.home_nearby_name_unknown)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                nearbySubtitle(device),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            stringResource(
+                when (device.isOn) {
+                    true -> R.string.home_device_on
+                    false -> R.string.home_device_off
+                    null -> R.string.home_nearby_state_unknown
+                },
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (device.isOn == true) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+@Composable
+private fun nearbySubtitle(device: NearbyHomeDevice): String {
+    val kind = stringResource(
+        when (device.kind) {
+            NearbyKind.LAMPADA -> R.string.home_nearby_kind_light
+            NearbyKind.INTERRUPTOR -> R.string.home_nearby_kind_switch
+            NearbyKind.TOMADA -> R.string.home_nearby_kind_socket
+            NearbyKind.TV_MIDIA -> R.string.home_nearby_kind_tv
+            NearbyKind.CAIXA_DE_SOM -> R.string.home_nearby_kind_speaker
+            NearbyKind.OUTRO -> R.string.home_nearby_kind_other
+        },
+    )
+    val parts = mutableListOf(kind)
+    if (device.ip.isNotBlank()) parts.add(device.ip)
+    if (device.example) parts.add(stringResource(R.string.home_nearby_example))
+    return parts.joinToString(" · ")
 }
 
 @Composable

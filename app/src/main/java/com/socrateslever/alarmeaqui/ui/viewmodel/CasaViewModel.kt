@@ -11,6 +11,9 @@ import com.socrateslever.alarmeaqui.data.HomeRule
 import com.socrateslever.alarmeaqui.data.toTuyaDevice
 import com.socrateslever.alarmeaqui.home.HomeGeofenceManager
 import com.socrateslever.alarmeaqui.home.HomeMonitor
+import com.socrateslever.alarmeaqui.home.LocalDiscovery
+import com.socrateslever.alarmeaqui.home.NearbyHomeDevice
+import com.socrateslever.alarmeaqui.home.simulatedNearbyDevices
 import com.socrateslever.alarmeaqui.home.TuyaClient
 import com.socrateslever.alarmeaqui.home.TuyaCredentialStore
 import com.socrateslever.alarmeaqui.home.TuyaCredentials
@@ -71,6 +74,28 @@ class CasaViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
+
+    /** Aparelhos reconhecidos por perto na rede da casa (sem conta). */
+    private val _nearby = MutableStateFlow<List<NearbyHomeDevice>?>(null)
+    val nearby: StateFlow<List<NearbyHomeDevice>?> = _nearby
+
+    private val _isSearchingNearby = MutableStateFlow(false)
+    val isSearchingNearby: StateFlow<Boolean> = _isSearchingNearby
+
+    fun searchNearby() {
+        if (_isSearchingNearby.value) return
+        if (_connection.value == CasaConnection.SIMULACAO) {
+            _nearby.value = simulatedNearbyDevices()
+            return
+        }
+        _isSearchingNearby.value = true
+        viewModelScope.launch {
+            _nearby.value = runCatching {
+                LocalDiscovery.search(getApplication())
+            }.getOrDefault(emptyList())
+            _isSearchingNearby.value = false
+        }
+    }
 
     fun clearFeedback() {
         _message.value = null
@@ -179,6 +204,7 @@ class CasaViewModel @Inject constructor(
     }
 
     fun exitSimulation() {
+        _nearby.value = null
         _connection.value = if (credentialStore.hasCredentials()) {
             CasaConnection.CONECTADO
         } else {
