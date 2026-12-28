@@ -1,10 +1,9 @@
 package com.socrateslever.alarmeaqui.ui.screens
 
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,49 +27,75 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.maps.android.compose.Circle
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
-import com.socrateslever.alarmeaqui.data.PaymentShortcut
+import com.socrateslever.alarmeaqui.data.AppTheme
 import com.socrateslever.alarmeaqui.data.DistanceUnitSystem
-import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
-import com.socrateslever.alarmeaqui.utils.DistanceFormatter
-import kotlinx.coroutines.delay
-import kotlin.math.sqrt
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.RowScope
+import com.socrateslever.alarmeaqui.data.PaymentShortcut
 import com.socrateslever.alarmeaqui.ui.components.ActionBanner
 import com.socrateslever.alarmeaqui.ui.components.ActionBannerButton
+import com.socrateslever.alarmeaqui.ui.theme.GeoAlarmTheme
+import com.socrateslever.alarmeaqui.ui.theme.LocalAppTheme
+import com.socrateslever.alarmeaqui.utils.DistanceFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import kotlinx.coroutines.delay
 
 enum class ReliabilityBannerState {
     Hidden,
@@ -107,6 +131,9 @@ fun ActiveAlarmScreen(
     progress: Int,
     distanceMeters: Int?,
     distanceUnitSystem: DistanceUnitSystem,
+    currentLatitude: Double? = null,
+    currentLongitude: Double? = null,
+    speedMps: Float? = null,
     reliabilityBannerState: ReliabilityBannerState = ReliabilityBannerState.Hidden,
     onBatteryOptimizationClick: () -> Unit = {},
     onBatteryOptimizationSuccessShown: () -> Unit = {},
@@ -117,251 +144,532 @@ fun ActiveAlarmScreen(
     onPaymentShortcutClick: () -> Unit = {},
     onStopAlarm: (Boolean) -> Unit,
 ) {
-    // Colors
-    // Use a low saturation, elegant primary color.
-    val primaryColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-    val surfaceColor = MaterialTheme.colorScheme.surface
-
-    // Breathing Animation
-    val infiniteTransition = rememberInfiniteTransition(label = "breathing")
-    val alphaAnim by infiniteTransition.animateFloat(
-        initialValue = 0.2f, // User preferred lower alpha
-        targetValue = 0.5f,  // Breathe up slightly
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                1500,
-                easing = FastOutSlowInEasing,
-            ),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "alpha",
-    )
-
-    val radiusOffset by infiniteTransition.animateFloat(
-        initialValue = -20f, // Breathe out range (pixels)
-        targetValue = 20f,   // Breathe in range
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                1500,
-                easing = FastOutSlowInEasing,
-            ),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "radius",
-    )
-
-    // Check for states
+    val appTheme = LocalAppTheme.current
     val isFarState = distanceMeters == -1
     val isArrived = distanceMeters == 0
-
-    // Animated Progress with Easing
-    val targetProgress = when {
-        isArrived -> 100f
-        isFarState -> 5f
-        else -> progress.toFloat()
+    val isSearching = distanceMeters == null
+    val isLandscape = LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE
+    var showCancelConfirm by remember { mutableStateOf(false) }
+    val currentPosition = if (currentLatitude != null && currentLongitude != null) {
+        LatLng(currentLatitude, currentLongitude)
+    } else {
+        null
     }
 
+    val targetProgress = when {
+        isArrived -> 100f
+        isFarState -> 4f
+        isSearching -> 0f
+        else -> progress.toFloat().coerceIn(0f, 100f)
+    }
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(
-            durationMillis = 1000, easing = FastOutSlowInEasing
-        ),
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
         label = "progress",
     )
-
-    val configuration = LocalConfiguration.current
-    val context = LocalContext.current
-    val distanceLocale = configuration.locales[0]
-    val isLandscape = configuration.orientation == ORIENTATION_LANDSCAPE
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(surfaceColor)
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        // Full screen progress background
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Circular Progress Logic
-            // Origin: LeftCenter (0, size.height / 2)
-            val origin = Offset(0f, size.height / 2)
-
-            val currentRadius = when {
-                isArrived -> {
-                    // Arrived: Expand to fill screen (Max radius + padding)
-                    sqrt(size.width * size.width + size.height * size.height)
-                }
-
-                isFarState -> {
-                    // FAR State: Small pulsating circle, no expansion
-                    // Max size ~15% of width + breathing
-                    (size.width * 0.15f) + radiusOffset
-                }
-
-                else -> {
-                    // Normal State: Expand to cover screen
-                    val maxRadius =
-                        sqrt(size.width * size.width + (size.height / 2) * (size.height / 2))
-                    maxRadius * (animatedProgress / 100f) + radiusOffset
-                }
-            }
-
-            // Draw Expanding Circle with Breathing Opacity
-            drawCircle(
-                color = primaryColor.copy(alpha = alphaAnim),
-                radius = currentRadius.coerceAtLeast(0f), // Ensure non-negative radius
-                center = origin,
+        if (appTheme == AppTheme.MAPA_TOTAL) {
+            ActiveMap(
+                alarm = alarm,
+                currentPosition = currentPosition,
+                modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            SubtleTexture()
         }
 
-        // Info Overlay
-        if (isLandscape) {
-            // Landscape Layout: Row (Info Left, Button Right)
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+        Column(modifier = Modifier.fillMaxSize()) {
+            val lastVisibleReliabilityBannerState = remember {
+                mutableStateOf(ReliabilityBannerState.Hidden)
+            }
+            LaunchedEffect(reliabilityBannerState) {
+                if (reliabilityBannerState != ReliabilityBannerState.Hidden) {
+                    lastVisibleReliabilityBannerState.value = reliabilityBannerState
+                }
+                if (reliabilityBannerState == ReliabilityBannerState.BatteryOptimizationSuccess) {
+                    delay(900)
+                    onBatteryOptimizationSuccessShown()
+                }
+            }
+            AnimatedVisibility(
+                visible = reliabilityBannerState != ReliabilityBannerState.Hidden,
+                enter = fadeIn(animationSpec = tween(220)),
+                exit = fadeOut(animationSpec = tween(350)),
             ) {
-                // Left Column: Distance & Name
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.weight(1f)
+                ReliabilityBanner(
+                    state = reliabilityBannerStateForDisplay(
+                        currentState = reliabilityBannerState,
+                        lastVisibleState = lastVisibleReliabilityBannerState.value,
+                    ),
+                    onBatteryOptimizationClick = onBatteryOptimizationClick,
+                    onSamsungNowBarTroubleshootClick = onSamsungNowBarTroubleshootClick,
+                    onSamsungNowBarLaterClick = onSamsungNowBarLaterClick,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 12.dp,
+                        bottom = if (isLandscape) 20.dp else 104.dp,
+                    ),
+                contentAlignment = if (appTheme == AppTheme.MAPA_TOTAL && !isLandscape) {
+                    Alignment.BottomCenter
+                } else {
+                    Alignment.Center
+                },
+            ) {
+                ActiveContent(
+                    alarm = alarm,
+                    distanceMeters = distanceMeters,
+                    distanceUnitSystem = distanceUnitSystem,
+                    currentPosition = currentPosition,
+                    speedMps = speedMps,
+                    progress = animatedProgress,
+                    isArrived = isArrived,
+                    isFarState = isFarState,
+                    isSearching = isSearching,
+                    isLandscape = isLandscape,
+                    fullMap = appTheme == AppTheme.MAPA_TOTAL,
+                    paymentShortcut = paymentShortcut,
+                    paymentShortcutAvailable = paymentShortcutAvailable,
+                    onPaymentShortcutClick = onPaymentShortcutClick,
+                    onCancelClick = { showCancelConfirm = true },
+                    onTurnOffClick = { onStopAlarm(true) },
+                )
+            }
+        }
+    }
+
+    if (showCancelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCancelConfirm = false },
+            title = { Text(stringResource(R.string.active_cancel_confirm_title)) },
+            text = { Text(stringResource(R.string.active_cancel_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCancelConfirm = false
+                        onStopAlarm(false)
+                    },
                 ) {
-                    if (isArrived) {
-                        Text(
-                            text = stringResource(R.string.arrived_status),
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontWeight = FontWeight.Bold,
-                            )
-                        )
-                    } else if (isFarState) {
-                        Text(
-                            text = stringResource(R.string.notification_power_saving),
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                // Smaller for long text
-                                fontWeight = FontWeight.Bold,
-                            )
-                        )
-                    } else {
-                        Text(
-                            text = if (distanceMeters != null) stringResource(
-                                R.string.distance_remaining,
-                                DistanceFormatter.format(
-                                    context,
-                                    distanceMeters.toDouble(),
-                                    distanceUnitSystem,
-                                    distanceLocale,
-                                ),
-                            ) else "--", style = MaterialTheme.typography.displayLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 64.sp, // Slightly smaller for landscape
-                            )
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = alarm.name,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                        ),
+                        text = stringResource(R.string.cancel_alarm),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelConfirm = false }) {
+                    Text(stringResource(R.string.active_keep_monitoring))
+                }
+            },
+        )
+    }
+}
 
-                // Right Column: Button
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+@Composable
+private fun ActiveContent(
+    alarm: Alarm,
+    distanceMeters: Int?,
+    distanceUnitSystem: DistanceUnitSystem,
+    currentPosition: LatLng?,
+    speedMps: Float?,
+    progress: Float,
+    isArrived: Boolean,
+    isFarState: Boolean,
+    isSearching: Boolean,
+    isLandscape: Boolean,
+    fullMap: Boolean,
+    paymentShortcut: PaymentShortcut?,
+    paymentShortcutAvailable: Boolean,
+    onPaymentShortcutClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    onTurnOffClick: () -> Unit,
+) {
+    val infoCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        InfoCard(
+            alarm = alarm,
+            distanceMeters = distanceMeters,
+            distanceUnitSystem = distanceUnitSystem,
+            speedMps = speedMps,
+            progress = progress,
+            isArrived = isArrived,
+            isFarState = isFarState,
+            isSearching = isSearching,
+            paymentShortcut = paymentShortcut,
+            paymentShortcutAvailable = paymentShortcutAvailable,
+            onPaymentShortcutClick = onPaymentShortcutClick,
+            onCancelClick = onCancelClick,
+            onTurnOffClick = onTurnOffClick,
+            modifier = cardModifier,
+        )
+    }
+
+    when {
+        fullMap && !isLandscape -> infoCard(
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp),
+        )
+        isLandscape -> Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!fullMap) {
+                MapCard(
+                    alarm = alarm,
+                    currentPosition = currentPosition,
+                    isSearching = isSearching,
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .heightIn(min = 240.dp, max = 420.dp),
+                )
+            } else {
+                Spacer(Modifier.weight(1.2f))
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                infoCard(Modifier.fillMaxWidth())
+            }
+        }
+        else -> Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            MapCard(
+                alarm = alarm,
+                currentPosition = currentPosition,
+                isSearching = isSearching,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(224.dp),
+            )
+            infoCard(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun MapCard(
+    alarm: Alarm,
+    currentPosition: LatLng?,
+    isSearching: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 4.dp,
+        modifier = modifier,
+    ) {
+        Box(modifier = Modifier.clip(RoundedCornerShape(24.dp))) {
+            ActiveMap(
+                alarm = alarm,
+                currentPosition = currentPosition,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (isSearching) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 14.dp),
                 ) {
-                    Button(
-                        onClick = { onStopAlarm(isArrived) },
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
+                        PulsingLocationIcon(size = 20.dp)
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            modifier = Modifier.padding(16.dp),
-                            text = stringResource(if (isArrived) R.string.notification_turn_off else R.string.cancel_alarm),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                            )
-                        )
-                    }
-                    if (paymentShortcutAvailable) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        PaymentShortcutPrompt(
-                            paymentShortcut = paymentShortcut,
-                            onClick = onPaymentShortcutClick,
+                            text = stringResource(R.string.active_searching_gps),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
             }
-        } else {
-            // Portrait Layout: Centered Column
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Distance or Status
-                if (isArrived) {
-                    Text(
-                        text = stringResource(R.string.arrived_status),
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                        )
-                    )
-                } else if (isFarState) {
-                    Text(
-                        text = stringResource(R.string.notification_power_saving),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
-                } else {
-                    Text(
-                        text = if (distanceMeters != null) stringResource(
-                            R.string.distance_remaining,
-                            DistanceFormatter.format(
-                                context,
-                                distanceMeters.toDouble(),
-                                distanceUnitSystem,
-                                distanceLocale,
-                            ),
-                        ) else "--", style = MaterialTheme.typography.displayMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                        )
-                    )
-                }
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Destination Name
-                Text(
-                    text = alarm.name, style = MaterialTheme.typography.headlineMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                    )
+/** Real Google map: destination, radius circle, your position and the straight path. */
+@Composable
+private fun ActiveMap(
+    alarm: Alarm,
+    currentPosition: LatLng?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val appTheme = LocalAppTheme.current
+    val destination = remember(alarm.id) { LatLng(alarm.latitude, alarm.longitude) }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(destination, 11.5f)
+    }
+    LaunchedEffect(currentPosition, destination) {
+        if (currentPosition != null) {
+            val bounds = LatLngBounds.builder()
+                .include(currentPosition)
+                .include(destination)
+                .build()
+            runCatching {
+                cameraPositionState.animate(
+                    CameraUpdateFactory.newLatLngBounds(bounds, 90),
+                    700,
                 )
+            }
+        }
+    }
+    val properties = remember(appTheme) {
+        MapProperties(
+            isMyLocationEnabled = false,
+            mapStyleOptions = if (appTheme == AppTheme.NOITE) {
+                MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark)
+            } else {
+                null
+            },
+        )
+    }
+    GoogleMap(
+        modifier = modifier,
+        cameraPositionState = cameraPositionState,
+        properties = properties,
+        uiSettings = MapUiSettings(
+            zoomControlsEnabled = false,
+            myLocationButtonEnabled = false,
+            scrollGesturesEnabled = true,
+            zoomGesturesEnabled = true,
+            tiltGesturesEnabled = false,
+            rotationGesturesEnabled = false,
+        ),
+    ) {
+        if (currentPosition != null) {
+            Polyline(
+                points = listOf(currentPosition, destination),
+                color = Color(0xFF0E7C72).copy(alpha = 0.75f),
+                width = 6f,
+            )
+            Circle(
+                center = currentPosition,
+                radius = 90.0,
+                fillColor = Color(0xFF1A73E8),
+                strokeColor = Color.White,
+                strokeWidth = 4f,
+            )
+            Marker(
+                state = MarkerState(position = currentPosition),
+                title = stringResource(R.string.active_you),
+            )
+        }
+        Marker(state = MarkerState(position = destination), title = alarm.name)
+        Circle(
+            center = destination,
+            radius = alarm.radius,
+            fillColor = Color(0xFF0E7C72).copy(alpha = 0.14f),
+            strokeColor = Color(0xFF0E7C72).copy(alpha = 0.85f),
+            strokeWidth = 3f,
+        )
+    }
+}
 
-                Spacer(modifier = Modifier.height(64.dp))
+@Composable
+private fun InfoCard(
+    alarm: Alarm,
+    distanceMeters: Int?,
+    distanceUnitSystem: DistanceUnitSystem,
+    speedMps: Float?,
+    progress: Float,
+    isArrived: Boolean,
+    isFarState: Boolean,
+    isSearching: Boolean,
+    paymentShortcut: PaymentShortcut?,
+    paymentShortcutAvailable: Boolean,
+    onPaymentShortcutClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    onTurnOffClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val distanceText = distanceMeters?.takeIf { it > 0 }?.let {
+        DistanceFormatter.format(context, it.toDouble(), distanceUnitSystem, locale)
+    }
+    val radiusText = DistanceFormatter.format(context, alarm.radius, distanceUnitSystem, locale)
 
-                // Stop Button
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        shadowElevation = 6.dp,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProgressRing(
+                    progress = progress,
+                    isSearching = isSearching,
+                    modifier = Modifier.size(96.dp),
+                ) {
+                    when {
+                        isArrived -> Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp),
+                        )
+                        isSearching -> PulsingLocationIcon(size = 32.dp)
+                        else -> Text(
+                            text = "${progress.toInt()}%",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            isArrived -> stringResource(R.string.arrived_status)
+                            isSearching -> stringResource(R.string.active_searching_gps)
+                            isFarState -> stringResource(R.string.active_far_title)
+                            else -> distanceText.orEmpty()
+                        },
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (isSearching || isFarState || isArrived) {
+                            alarm.name
+                        } else {
+                            stringResource(R.string.active_until_destination, alarm.name)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    StatusChip()
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            if (isSearching) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(
+                    progress = { (progress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = when {
+                    isSearching -> stringResource(R.string.active_searching_gps_hint)
+                    isFarState -> stringResource(R.string.active_far_hint)
+                    else -> stringResource(R.string.active_progress_value, progress.toInt())
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(14.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                InfoCell(
+                    label = stringResource(R.string.active_info_distance),
+                    value = distanceText ?: "—",
+                    modifier = Modifier.weight(1f),
+                )
+                InfoCell(
+                    label = stringResource(R.string.active_info_radius),
+                    value = radiusText,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            val etaText = etaText(distanceMeters, speedMps)
+            if (etaText != null || (speedMps != null && speedMps > 1f)) {
+                Spacer(Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    if (etaText != null) {
+                        InfoCell(
+                            label = stringResource(R.string.active_info_eta),
+                            value = etaText,
+                            modifier = Modifier.weight(1.35f),
+                        )
+                    }
+                    if (speedMps != null && speedMps > 1f) {
+                        InfoCell(
+                            label = stringResource(R.string.active_info_speed),
+                            value = stringResource(
+                                R.string.active_speed_value,
+                                (speedMps * 3.6f).toInt(),
+                            ),
+                            modifier = Modifier.weight(0.65f),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            if (isArrived) {
                 Button(
-                    onClick = { onStopAlarm(isArrived) },
+                    onClick = onTurnOffClick,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .widthIn(min = 200.dp, max = 280.dp)
+                        .height(52.dp),
                 ) {
                     Text(
-                        modifier = Modifier.padding(16.dp),
-                        text = stringResource(if (isArrived) R.string.notification_turn_off else R.string.cancel_alarm),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                        )
+                        text = stringResource(R.string.notification_turn_off),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
-
-                if (paymentShortcutAvailable) {
-                    Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                OutlinedButton(
+                    onClick = onCancelClick,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .widthIn(min = 200.dp, max = 280.dp)
+                        .height(52.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.cancel_alarm),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (paymentShortcutAvailable) {
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
                     PaymentShortcutPrompt(
                         paymentShortcut = paymentShortcut,
                         onClick = onPaymentShortcutClick,
@@ -369,38 +677,169 @@ fun ActiveAlarmScreen(
                 }
             }
         }
+    }
+}
 
-        val lastVisibleReliabilityBannerState = remember {
-            mutableStateOf(ReliabilityBannerState.Hidden)
-        }
-        LaunchedEffect(reliabilityBannerState) {
-            if (reliabilityBannerState != ReliabilityBannerState.Hidden) {
-                lastVisibleReliabilityBannerState.value = reliabilityBannerState
-            }
-            if (reliabilityBannerState == ReliabilityBannerState.BatteryOptimizationSuccess) {
-                delay(900)
-                onBatteryOptimizationSuccessShown()
-            }
-        }
-        val displayedReliabilityBannerState = reliabilityBannerStateForDisplay(
-            currentState = reliabilityBannerState,
-            lastVisibleState = lastVisibleReliabilityBannerState.value,
+@Composable
+private fun InfoCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
-        AnimatedVisibility(
-            visible = reliabilityBannerState != ReliabilityBannerState.Hidden,
-            enter = fadeIn(animationSpec = tween(220)),
-            exit = fadeOut(animationSpec = tween(350)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+/** Simple ETA from current speed; null when stopped or without GPS distance. */
+@Composable
+private fun etaText(distanceMeters: Int?, speedMps: Float?): String? {
+    if (distanceMeters == null || distanceMeters <= 0) return null
+    if (speedMps == null || speedMps < 1.5f) return null
+    val locale = LocalConfiguration.current.locales[0]
+    val totalMinutes = (distanceMeters / speedMps / 60f).toInt().coerceAtLeast(1)
+    val arrival = SimpleDateFormat("HH:mm", locale)
+        .format(Date(System.currentTimeMillis() + totalMinutes * 60_000L))
+    val inText = if (totalMinutes < 60) {
+        stringResource(R.string.active_eta_in_minutes, totalMinutes)
+    } else {
+        stringResource(R.string.active_eta_in_hours, totalMinutes / 60, totalMinutes % 60)
+    }
+    return "$arrival · $inText"
+}
+
+@Composable
+private fun StatusChip() {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
-            ReliabilityBanner(
-                state = displayedReliabilityBannerState,
-                onBatteryOptimizationClick = onBatteryOptimizationClick,
-                onSamsungNowBarTroubleshootClick = onSamsungNowBarTroubleshootClick,
-                onSamsungNowBarLaterClick = onSamsungNowBarLaterClick,
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
             )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.active_monitoring_short),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PulsingLocationIcon(size: androidx.compose.ui.unit.Dp) {
+    val transition = rememberInfiniteTransition(label = "gps-pulse")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "gps-alpha",
+    )
+    Icon(
+        imageVector = Icons.Default.MyLocation,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+        modifier = Modifier.size(size),
+    )
+}
+
+@Composable
+private fun ProgressRing(
+    progress: Float,
+    isSearching: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val arcColor = MaterialTheme.colorScheme.primary
+    val transition = rememberInfiniteTransition(label = "ring-spin")
+    val spin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = LinearEasing),
+        ),
+        label = "ring-angle",
+    )
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 10.dp.toPx()
+            val inset = stroke / 2f + 2.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = Offset(inset, inset)
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            when {
+                isSearching -> drawArc(
+                    color = arcColor,
+                    startAngle = -90f + spin,
+                    sweepAngle = 80f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                progress > 0f -> drawArc(
+                    color = arcColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * (progress / 100f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        content()
+    }
+}
+
+/** Calm dotted texture behind the cards; nothing clipped at the edges. */
+@Composable
+private fun SubtleTexture() {
+    val dotColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val step = 34.dp.toPx()
+        val dotRadius = 1.6.dp.toPx()
+        var y = step
+        while (y < size.height) {
+            var x = step
+            while (x < size.width) {
+                drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, y))
+                x += step
+            }
+            y += step
         }
     }
 }
@@ -516,91 +955,41 @@ private fun PaymentShortcutPrompt(
     }
 }
 
-@Preview(name = "Active alarm - battery warning", widthDp = 390, heightDp = 720)
+private val previewAlarm = Alarm(
+    name = "Itacoatiara",
+    latitude = -3.1431,
+    longitude = -58.4444,
+    radius = 5000.0,
+    isEnabled = true,
+)
+
+@Preview(name = "Ativo · Noite · 42 km", widthDp = 360, heightDp = 740)
 @Composable
-fun ActiveAlarmScreenPreview() {
-    val mockAlarm = Alarm(
-        name = "Taipei Main Station",
-        latitude = 0.0,
-        longitude = 0.0,
-        radius = 100.0,
-        isEnabled = true
-    )
-
-    // Simulation state
-    val progressState = remember { mutableIntStateOf(10) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(2000)
-            progressState.intValue = if (progressState.intValue == 10) 95 else 10
-        }
-    }
-
-    GeoAlarmTheme(dynamicColor = false) {
+private fun ActiveNoitePreview() {
+    GeoAlarmTheme(appTheme = AppTheme.NOITE) {
         ActiveAlarmScreen(
-            alarm = mockAlarm,
-            progress = progressState.intValue,
-            distanceMeters = if (progressState.intValue == 10) 5000 else 250,
+            alarm = previewAlarm,
+            progress = 62,
+            distanceMeters = 42000,
             distanceUnitSystem = DistanceUnitSystem.METRIC,
-            reliabilityBannerState = ReliabilityBannerState.BatteryOptimizationWarning,
+            currentLatitude = -3.1190,
+            currentLongitude = -60.0217,
+            speedMps = 17f,
             onStopAlarm = {},
         )
     }
 }
 
-@Preview(name = "Reliability banner - battery warning", widthDp = 390, showBackground = true)
+@Preview(name = "Ativo · Amanhecer · buscando GPS", widthDp = 360, heightDp = 740)
 @Composable
-private fun BatteryOptimizationWarningBannerPreview() {
-    GeoAlarmTheme(dynamicColor = false) {
-        ReliabilityBannerPreviewContainer {
-            ReliabilityBanner(
-                state = ReliabilityBannerState.BatteryOptimizationWarning,
-                onBatteryOptimizationClick = {},
-                onSamsungNowBarTroubleshootClick = {},
-                onSamsungNowBarLaterClick = {},
-            )
-        }
-    }
-}
-
-@Preview(name = "Reliability banner - battery success", widthDp = 390, showBackground = true)
-@Composable
-private fun BatteryOptimizationSuccessBannerPreview() {
-    GeoAlarmTheme(dynamicColor = false) {
-        ReliabilityBannerPreviewContainer {
-            ReliabilityBanner(
-                state = ReliabilityBannerState.BatteryOptimizationSuccess,
-                onBatteryOptimizationClick = {},
-                onSamsungNowBarTroubleshootClick = {},
-                onSamsungNowBarLaterClick = {},
-            )
-        }
-    }
-}
-
-@Preview(name = "Reliability banner - Samsung Now Bar", widthDp = 390, showBackground = true)
-@Composable
-private fun SamsungNowBarBannerPreview() {
-    GeoAlarmTheme(dynamicColor = false) {
-        ReliabilityBannerPreviewContainer {
-            ReliabilityBanner(
-                state = ReliabilityBannerState.SamsungNowBarPrompt,
-                onBatteryOptimizationClick = {},
-                onSamsungNowBarTroubleshootClick = {},
-                onSamsungNowBarLaterClick = {},
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReliabilityBannerPreviewContainer(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(24.dp),
-    ) {
-        content()
+private fun ActiveSearchingPreview() {
+    GeoAlarmTheme(appTheme = AppTheme.AMANHECER) {
+        ActiveAlarmScreen(
+            alarm = previewAlarm,
+            progress = 0,
+            distanceMeters = null,
+            distanceUnitSystem = DistanceUnitSystem.METRIC,
+            onStopAlarm = {},
+        )
     }
 }

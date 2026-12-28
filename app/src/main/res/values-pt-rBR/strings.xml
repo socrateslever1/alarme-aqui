@@ -400,4 +400,22 @@
     <string name="place_history_clear">Limpar histórico de locais</string>
     <string name="place_history_clear_value">Destinos salvos neste aparelho</string>
     <string name="place_history_cleared">Histórico de locais apagado</string>
+    <string name="active_searching_gps">Buscando GPS…</string>
+    <string name="active_searching_gps_hint">O alarme já está ativo. A distância aparece assim que o GPS responder.</string>
+    <string name="active_until_destination">para %s</string>
+    <string name="active_far_title">Ainda longe do destino</string>
+    <string name="active_far_hint">Monitorando em segundo plano para economizar bateria.</string>
+    <string name="active_cancel_confirm_title">Cancelar o alarme?</string>
+    <string name="active_cancel_confirm_message">O monitoramento para e ele não toca na chegada.</string>
+    <string name="active_keep_monitoring">Manter monitorando</string>
+    <string name="active_info_distance">Distância restante</string>
+    <string name="active_info_radius">Raio do alarme</string>
+    <string name="active_info_eta">Chegada prevista</string>
+    <string name="active_info_speed">Velocidade</string>
+    <string name="active_you">Você</string>
+    <string name="active_eta_in_minutes">em %d min</string>
+    <string name="active_eta_in_hours">em %1$d h %2$02d min</string>
+    <string name="active_speed_value">%d km/h</string>
+    <string name="active_progress_value">%d%% do caminho</string>
+    <string name="active_monitoring_short">Monitorando</string>
 </resources>

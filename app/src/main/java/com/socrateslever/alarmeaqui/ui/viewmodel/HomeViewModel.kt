@@ -57,6 +57,9 @@ data class HomeUiState(
     val conflictingAlarmId: String? = null, // Alarm ID that schedule tried to enable
     val monitoringProgress: Int = 0,
     val monitoringDistance: Int? = null,
+    val monitoringLatitude: Double? = null,
+    val monitoringLongitude: Double? = null,
+    val monitoringSpeedMps: Float? = null,
     val testActiveAlarm: Alarm? = null,
     val alarmToDelete: Alarm? = null, // Alarm pending deletion (shows confirmation dialog if not null)
     val highlightedAlarmId: String? = null, // Alarm ID to highlight (flash animation)
@@ -142,7 +145,23 @@ class HomeViewModel @Inject constructor(
                 val distance = intent.getIntExtra(GeoAlarmService.EXTRA_REMAINING_DISTANCE, 0)
                 Log.d("HomeViewModel", "Received progress: $progress, dist: $distance")
                 _uiState.value = _uiState.value.copy(
-                    monitoringProgress = progress, monitoringDistance = distance
+                    monitoringProgress = progress,
+                    monitoringDistance = distance,
+                    monitoringLatitude = if (intent.hasExtra(GeoAlarmService.EXTRA_CURRENT_LAT)) {
+                        intent.getDoubleExtra(GeoAlarmService.EXTRA_CURRENT_LAT, 0.0)
+                    } else {
+                        _uiState.value.monitoringLatitude
+                    },
+                    monitoringLongitude = if (intent.hasExtra(GeoAlarmService.EXTRA_CURRENT_LNG)) {
+                        intent.getDoubleExtra(GeoAlarmService.EXTRA_CURRENT_LNG, 0.0)
+                    } else {
+                        _uiState.value.monitoringLongitude
+                    },
+                    monitoringSpeedMps = if (intent.hasExtra(GeoAlarmService.EXTRA_SPEED_MPS)) {
+                        intent.getFloatExtra(GeoAlarmService.EXTRA_SPEED_MPS, 0f)
+                    } else {
+                        null
+                    },
                 )
             } else if (intent?.action == GeoAlarmContract.ACTION_ALARM_STOPPED) {
                 val stoppedAlarmId = intent.getStringExtra(GeoAlarmService.EXTRA_ALARM_ID)

@@ -368,6 +368,9 @@ fun HomeScreen(
                         alarm = targetAlarm,
                         progress = uiState.monitoringProgress,
                         distanceMeters = uiState.monitoringDistance,
+                        currentLatitude = uiState.monitoringLatitude,
+                        currentLongitude = uiState.monitoringLongitude,
+                        speedMps = uiState.monitoringSpeedMps,
                         distanceUnitSystem = distanceUnitSystem,
                         reliabilityBannerState = reliabilityBannerState,
                         onBatteryOptimizationClick = {

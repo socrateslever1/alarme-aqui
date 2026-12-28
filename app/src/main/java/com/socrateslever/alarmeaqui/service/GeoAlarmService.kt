@@ -78,6 +78,9 @@ class GeoAlarmService : Service() {
         const val ACTION_PROGRESS_UPDATE = "com.socrateslever.alarmeaqui.ACTION_PROGRESS_UPDATE"
         const val EXTRA_PROGRESS = "EXTRA_PROGRESS"
         const val EXTRA_REMAINING_DISTANCE = "EXTRA_REMAINING_DISTANCE"
+        const val EXTRA_CURRENT_LAT = "EXTRA_CURRENT_LAT"
+        const val EXTRA_CURRENT_LNG = "EXTRA_CURRENT_LNG"
+        const val EXTRA_SPEED_MPS = "EXTRA_SPEED_MPS"
         const val EXTRA_CANCEL_SOURCE = "EXTRA_CANCEL_SOURCE"
         const val CANCEL_SOURCE_ARRIVAL_TURN_OFF = "CANCEL_SOURCE_ARRIVAL_TURN_OFF"
 
@@ -637,7 +640,13 @@ class GeoAlarmService : Service() {
             updateNotificationForZone(currentZone, progressPercent, remainingMeters)
 
             // Broadcast to UI
-            broadcastProgress(progressPercent, remainingMeters)
+            broadcastProgress(
+                progressPercent,
+                remainingMeters,
+                currentLat = location.latitude,
+                currentLng = location.longitude,
+                speedMps = if (location.hasSpeed()) location.speed else null,
+            )
         }
     }
 
@@ -908,13 +917,22 @@ class GeoAlarmService : Service() {
         }
     }
 
-    private fun broadcastProgress(progress: Int, remainingDistance: Int) {
+    private fun broadcastProgress(
+        progress: Int,
+        remainingDistance: Int,
+        currentLat: Double? = null,
+        currentLng: Double? = null,
+        speedMps: Float? = null,
+    ) {
         GeoAlarmWidgetRuntimeStore.saveProgress(this, progress, remainingDistance)
         CoroutineScope(Dispatchers.IO).launch { GeoAlarmGlanceWidget().updateAll(this@GeoAlarmService) }
         val intent = Intent(ACTION_PROGRESS_UPDATE).apply {
             setPackage(packageName) // Explicitly set package for security and receiver matching
             putExtra(EXTRA_PROGRESS, progress)
             putExtra(EXTRA_REMAINING_DISTANCE, remainingDistance)
+            currentLat?.let { putExtra(EXTRA_CURRENT_LAT, it) }
+            currentLng?.let { putExtra(EXTRA_CURRENT_LNG, it) }
+            speedMps?.let { putExtra(EXTRA_SPEED_MPS, it) }
         }
         sendBroadcast(intent)
         Log.d("GeoAlarmService", "Broadcasting progress: $progress%, $remainingDistance m")
