@@ -1,9 +1,7 @@
 package com.socrateslever.alarmeaqui.route
 
 import android.content.Context
-import android.location.Location
 import com.google.android.gms.maps.model.LatLng
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
@@ -37,7 +35,7 @@ object RoutePlanner {
         val raw = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_ROUTE, null) ?: return null
-        return runCatching { routeFromJson(JSONObject(raw)) }.getOrNull()
+        return runCatching { routeFromCache(raw) }.getOrNull()
             ?.also { memoryCache = it }
     }
 
@@ -55,7 +53,7 @@ object RoutePlanner {
             context.applicationContext
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
-                .putString(KEY_ROUTE, routeToJson(fresh).toString())
+                .putString(KEY_ROUTE, routeToCache(fresh))
                 .apply()
         }
         return fresh
@@ -70,11 +68,7 @@ object RoutePlanner {
     private fun sameDestination(a: LatLng, b: LatLng): Boolean =
         abs(a.latitude - b.latitude) < 0.0005 && abs(a.longitude - b.longitude) < 0.0005
 
-    fun distanceMeters(a: LatLng, b: LatLng): Double {
-        val results = FloatArray(1)
-        Location.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude, results)
-        return results[0].toDouble()
-    }
+    fun distanceMeters(a: LatLng, b: LatLng): Double = haversineMeters(a, b)
 
     /** Distância aproximada até o traçado, amostrando os pontos da rota. */
     fun distanceToRouteMeters(points: List<LatLng>, position: LatLng): Double {
@@ -125,19 +119,25 @@ object RoutePlanner {
     }
 
     fun parseOsrmResponse(body: String, origin: LatLng, destination: LatLng): RoadRoute? {
-        val json = JSONObject(body)
-        if (json.optString("code") != "Ok") return null
-        val routes = json.optJSONArray("routes") ?: return null
-        if (routes.length() == 0) return null
-        val route = routes.getJSONObject(0)
-        val geometry = route.optString("geometry")
-        if (geometry.isBlank()) return null
+        // Parse direto dos campos usados, sem depender de org.json
+        // (quebra em teste unitário e é peso morto aqui).
+        if (!body.contains("\"code\":\"Ok\"") &&
+            !body.contains("\"code\": \"Ok\"")
+        ) {
+            return null
+        }
+        val geometry = Regex("\"geometry\"\\s*:\\s*\"([^\"]+)\"")
+            .find(body)?.groupValues?.get(1) ?: return null
+        val distance = Regex("\"distance\"\\s*:\\s*([0-9.]+)")
+            .find(body)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val duration = Regex("\"duration\"\\s*:\\s*([0-9.]+)")
+            .find(body)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
         val points = decodePolyline(geometry)
         if (points.size < 2) return null
         return RoadRoute(
             points = points,
-            distanceMeters = route.optDouble("distance", 0.0),
-            durationSeconds = route.optDouble("duration", 0.0),
+            distanceMeters = distance,
+            durationSeconds = duration,
             origin = origin,
             destination = destination,
             fetchedAtMillis = System.currentTimeMillis(),
@@ -197,23 +197,27 @@ object RoutePlanner {
         sb.append((v + 63).toChar())
     }
 
-    private fun routeToJson(route: RoadRoute): JSONObject = JSONObject().apply {
-        put("geometry", encodePolyline(route.points))
-        put("distance", route.distanceMeters)
-        put("duration", route.durationSeconds)
-        put("originLat", route.origin.latitude)
-        put("originLng", route.origin.longitude)
-        put("destLat", route.destination.latitude)
-        put("destLng", route.destination.longitude)
-        put("fetchedAt", route.fetchedAtMillis)
-    }
+    private fun routeToCache(route: RoadRoute): String = listOf(
+        encodePolyline(route.points),
+        route.distanceMeters.toString(),
+        route.durationSeconds.toString(),
+        route.origin.latitude.toString(),
+        route.origin.longitude.toString(),
+        route.destination.latitude.toString(),
+        route.destination.longitude.toString(),
+        route.fetchedAtMillis.toString(),
+    ).joinToString("\n")
 
-    private fun routeFromJson(json: JSONObject): RoadRoute = RoadRoute(
-        points = decodePolyline(json.getString("geometry")),
-        distanceMeters = json.optDouble("distance", 0.0),
-        durationSeconds = json.optDouble("duration", 0.0),
-        origin = LatLng(json.getDouble("originLat"), json.getDouble("originLng")),
-        destination = LatLng(json.getDouble("destLat"), json.getDouble("destLng")),
-        fetchedAtMillis = json.optLong("fetchedAt", 0L),
-    )
+    private fun routeFromCache(raw: String): RoadRoute {
+        val parts = raw.split("\n")
+        require(parts.size == 8)
+        return RoadRoute(
+            points = decodePolyline(parts[0]),
+            distanceMeters = parts[1].toDouble(),
+            durationSeconds = parts[2].toDouble(),
+            origin = LatLng(parts[3].toDouble(), parts[4].toDouble()),
+            destination = LatLng(parts[5].toDouble(), parts[6].toDouble()),
+            fetchedAtMillis = parts[7].toLong(),
+        )
+    }
 }
