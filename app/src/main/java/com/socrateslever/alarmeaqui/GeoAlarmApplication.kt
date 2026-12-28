@@ -14,6 +14,8 @@ import com.socrateslever.alarmeaqui.data.LocalPlaceReminderAttachmentStore
 import com.socrateslever.alarmeaqui.data.PlaceReminderRepository
 import com.socrateslever.alarmeaqui.data.SettingsRepository
 import com.socrateslever.alarmeaqui.data.TimeRepository
+import com.socrateslever.alarmeaqui.data.PresenceRepository
+import com.socrateslever.alarmeaqui.presence.PresenceMonitor
 import com.socrateslever.alarmeaqui.data.TripRepository
 import com.socrateslever.alarmeaqui.service.ForgotGeofenceManager
 import com.socrateslever.alarmeaqui.time.TimeScheduler
@@ -46,6 +48,7 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
         TripRepository(database.itineraryDao(), database.dangerDao())
     }
     val timeRepository by lazy { TimeRepository(database.timeDao()) }
+    val presenceRepository by lazy { PresenceRepository(database.presenceDao()) }
     private val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
     override val appFunctionConfiguration: AppFunctionConfiguration by lazy {
@@ -80,6 +83,8 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
         appScope.launch {
             runCatching { TimeScheduler(this@GeoAlarmApplication).rescheduleAll() }
             runCatching { ForgotGeofenceManager(this@GeoAlarmApplication).syncAll() }
+            // Presença: religa as conferências em rajada se houver algo ligado.
+            runCatching { PresenceMonitor.ensureScheduled(this@GeoAlarmApplication) }
         }
         observeAlarmChangesAndRefreshWidgets()
     }

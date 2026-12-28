@@ -50,6 +50,7 @@ import com.socrateslever.alarmeaqui.ui.components.BottomNavBar
 import com.socrateslever.alarmeaqui.ui.components.LanguageSwitchingOverlay
 import com.socrateslever.alarmeaqui.ui.components.NavTab
 import com.socrateslever.alarmeaqui.ui.screens.place_reminders.PlaceReminderListScreen
+import com.socrateslever.alarmeaqui.ui.screens.PresenceScreen
 import com.socrateslever.alarmeaqui.ui.screens.TimeScreen
 import com.socrateslever.alarmeaqui.ui.viewmodel.HomeViewModel
 import com.socrateslever.alarmeaqui.ui.viewmodel.PlaceReminderListViewModel
@@ -81,6 +82,7 @@ fun MainScreen(
     val isSettings = navBackStackEntry?.destination?.hasRoute<MainRoutes.Settings>() == true
     val isPlaceReminders = navBackStackEntry?.destination?.hasRoute<MainRoutes.PlaceReminders>() == true
     val isTime = navBackStackEntry?.destination?.hasRoute<MainRoutes.Time>() == true
+    val isPresence = navBackStackEntry?.destination?.hasRoute<MainRoutes.Presence>() == true
 
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -96,6 +98,7 @@ fun MainScreen(
         isSettings -> NavTab.SETTINGS
         isPlaceReminders -> NavTab.REMINDERS
         isTime -> NavTab.TIME
+        isPresence -> NavTab.PRESENCE
         else -> NavTab.HOME
     }
     val showRemindersBadge = !hasSeenPlaceReminderTab && !isPlaceReminders
@@ -158,6 +161,18 @@ fun MainScreen(
         }
     }
 
+    val onPresenceClick: () -> Unit = {
+        if (currentTab != NavTab.PRESENCE) {
+            navController.navigate(MainRoutes.Presence) {
+                popUpTo(navController.graph.id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     val onSettingsClick: () -> Unit = {
         if (currentTab != NavTab.SETTINGS) {
             navController.navigate(MainRoutes.Settings) {
@@ -195,6 +210,7 @@ fun MainScreen(
                     onHomeClick = onHomeClick,
                     onTimeClick = onTimeClick,
                     onRemindersClick = onRemindersClick,
+                    onPresenceClick = onPresenceClick,
                     onSettingsClick = onSettingsClick,
                     showRemindersBadge = showRemindersBadge,
                 )
@@ -250,6 +266,7 @@ fun MainScreen(
                     onHomeClick = onHomeClick,
                     onTimeClick = onTimeClick,
                     onRemindersClick = onRemindersClick,
+                    onPresenceClick = onPresenceClick,
                     onSettingsClick = onSettingsClick,
                     showRemindersBadge = showRemindersBadge,
                     modifier = Modifier
@@ -345,6 +362,10 @@ fun MainNavHost(
             TimeScreen(isLandscape = isLandscape)
         }
 
+        composable<MainRoutes.Presence> {
+            PresenceScreen(isLandscape = isLandscape)
+        }
+
         composable<MainRoutes.Settings> {
             SettingsScreen(
                 viewModel = settingsViewModel
@@ -368,6 +389,7 @@ private fun NavDestination.mainTabOrder(): Int = when {
     hasRoute<MainRoutes.Home>() -> NavTab.HOME.ordinal
     hasRoute<MainRoutes.Time>() -> NavTab.TIME.ordinal
     hasRoute<MainRoutes.PlaceReminders>() -> NavTab.REMINDERS.ordinal
+    hasRoute<MainRoutes.Presence>() -> NavTab.PRESENCE.ordinal
     hasRoute<MainRoutes.Settings>() -> NavTab.SETTINGS.ordinal
     else -> error("Unknown main tab destination: $route")
 }

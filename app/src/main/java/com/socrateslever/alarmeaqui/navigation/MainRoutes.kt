@@ -12,6 +12,9 @@ sealed interface MainRoutes {
 
     @Serializable
     data object PlaceReminders : MainRoutes
+
+    @Serializable
+    data object Presence : MainRoutes
     
     @Serializable
     data object Settings : MainRoutes

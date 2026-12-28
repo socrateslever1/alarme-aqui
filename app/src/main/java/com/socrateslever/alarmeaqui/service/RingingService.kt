@@ -49,6 +49,7 @@ class RingingService : Service() {
         const val KIND_CLOCK = "clock"
         const val KIND_TIMER = "timer"
         const val KIND_FORGOT = "forgot"
+        const val KIND_PRESENCE = "presence"
 
         private const val NOTIFICATION_ID = 42
         private const val CHANNEL_ID = "time_alarm_channel"
@@ -148,6 +149,16 @@ class RingingService : Service() {
      */
     private fun startEscalationIfTimer() {
         escalationJob?.cancel()
+        if (ringKind == KIND_PRESENCE) {
+            // Presença tocando como alarme para sozinha em 30s: avisa
+            // forte, sem virar sirene esquecida.
+            escalationJob = scope.launch {
+                delay(30_000L)
+                stopRinging()
+                stopSelf()
+            }
+            return
+        }
         if (ringKind != KIND_TIMER) return
         escalationJob = scope.launch {
             var currentStep = 0

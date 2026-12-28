@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
@@ -45,7 +46,9 @@ enum class NavTab(
     HOME(R.string.tab_alarms, Icons.Filled.Alarm),
     TIME(R.string.tab_time, Icons.Filled.Timer),
     REMINDERS(R.string.tab_reminders, Icons.Filled.Notifications),
-    SETTINGS(R.string.settings, Icons.Filled.Settings)
+    PRESENCE(R.string.tab_presence, Icons.Filled.Sensors),
+    // Rótulo curto na barra: com 5 abas, "Configurações" estourava 360dp.
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -56,6 +59,7 @@ fun BottomNavBar(
     onHomeClick: () -> Unit,
     onTimeClick: () -> Unit = {},
     onRemindersClick: () -> Unit,
+    onPresenceClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
     showRemindersBadge: Boolean = false,
 ) {
@@ -77,6 +81,7 @@ fun BottomNavBar(
                 NavTab.HOME -> onHomeClick
                 NavTab.TIME -> onTimeClick
                 NavTab.REMINDERS -> onRemindersClick
+                NavTab.PRESENCE -> onPresenceClick
                 NavTab.SETTINGS -> onSettingsClick
             }
 
@@ -91,7 +96,7 @@ fun BottomNavBar(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -104,7 +109,7 @@ fun BottomNavBar(
                             )
                             Text(
                                 text = stringResource(tab.labelRes),
-                                modifier = Modifier.padding(start = 8.dp),
+                                modifier = Modifier.padding(start = 6.dp),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                             )
@@ -151,6 +156,7 @@ fun AppNavigationRail(
     onHomeClick: () -> Unit,
     onTimeClick: () -> Unit = {},
     onRemindersClick: () -> Unit,
+    onPresenceClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
     showRemindersBadge: Boolean = false,
 ) {
@@ -171,6 +177,7 @@ fun AppNavigationRail(
                 NavTab.HOME -> onHomeClick
                 NavTab.TIME -> onTimeClick
                 NavTab.REMINDERS -> onRemindersClick
+                NavTab.PRESENCE -> onPresenceClick
                 NavTab.SETTINGS -> onSettingsClick
             }
 
