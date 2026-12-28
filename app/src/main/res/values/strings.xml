@@ -21,7 +21,7 @@
     <string name="onboarding_intro_privacy_item_3">We do not upload location data to any server</string>
     <string name="onboarding_intro_privacy_item_4">Enable permission with confidence for precise reminders</string>
     <string name="onboarding_location_permission_title">Allow Precise Location</string>
-    <string name="onboarding_location_permission_body">Geo Alarm collects precise location data to let you set destinations and enable destination alarms, even when the app is closed or not in use. Location data is processed on this device to detect when you enter the alarm area. It is not sent to Geo Alarm servers or used for advertising. Background location access is requested only when you enable an alarm.</string>
+    <string name="onboarding_location_permission_body">Alarme Aqui collects precise location data to let you set destinations and enable destination alarms, even when the app is closed or not in use. Location data is processed on this device to detect when you enter the alarm area. It is not sent to Alarme Aqui servers or used for advertising. Background location access is requested only when you enable an alarm.</string>
     <string name="onboarding_notification_permission_title">Notification Permission Required</string>
     <string name="onboarding_notification_permission_body">Notification permission is needed so we can alert you right when you enter the target area.</string>
     <string name="onboarding_notification_retry_message">Notification permission was not granted. Please try again.</string>
@@ -33,7 +33,7 @@
     <string name="onboarding_toggle_language">Switch language</string>
     <string name="onboarding_start_using">Get Started</string>
     <string name="onboarding_completed_title">Setup Complete</string>
-    <string name="onboarding_completed_body">Permissions and reminders are ready. Start using Geo Alarm now.</string>
+    <string name="onboarding_completed_body">Permissions and reminders are ready. Start using Alarme Aqui now.</string>
     <string name="onboarding_start_now">Start Now</string>
     <string name="no_alarms">No alarms yet. Add one!</string>
     <string name="add_alarm">Add Alarm</string>
@@ -76,12 +76,12 @@
     <string name="already_at_destination_title">Already at Destination</string>
     <string name="already_at_destination_message">You are already within the alarm radius. The alarm will trigger immediately if enabled.</string>
     <string name="background_location_title">Background Location Required</string>
-    <string name="background_location_message">Geo Alarm collects location data to enable this destination alarm, even when the app is closed or not in use. Location data is processed on this device to detect when you enter the alarm area. It is not sent to Geo Alarm servers or used for advertising. To continue, go to Settings and choose "Allow all the time".</string>
+    <string name="background_location_message">Alarme Aqui collects location data to enable this destination alarm, even when the app is closed or not in use. Location data is processed on this device to detect when you enter the alarm area. It is not sent to Alarme Aqui servers or used for advertising. To continue, go to Settings and choose "Allow all the time".</string>
     <string name="precise_location_title">Precise Location Required</string>
     <string name="precise_location_message">Precise location is required for reliable alarm-area detection. Go to Settings, allow location access, and turn on precise location before enabling this alarm.</string>
     <string name="go_to_settings">Go to Settings</string>
     <string name="exact_alarm_permission_title">Exact Alarm Permission Required</string>
-    <string name="exact_alarm_permission_message">Schedules need the Alarms &amp; reminders permission so Geo Alarm can notify you at the selected time. Please enable it in Settings.</string>
+    <string name="exact_alarm_permission_message">Schedules need the Alarms &amp; reminders permission so Alarme Aqui can notify you at the selected time. Please enable it in Settings.</string>
     <string name="notification_permission_title">Notification Permission Required</string>
     <string name="notification_permission_message">This app needs notification permission to alert you when you arrive at your destination. Please go to Settings and enable notifications.</string>
     <string name="notification_retry_title">Notification Required</string>
@@ -163,8 +163,10 @@
     <string name="payment_shortcut_active_prompt_on">Will show %s shortcut after turning off</string>
     <string name="ringtone_mode_none">Off</string>
     <string name="ringtone_default">Default ringtone</string>
+    <string name="ringtone_test">Test alarm sound</string>
+    <string name="ringtone_test_hint">Put the phone on silent and test: it should ring anyway.</string>
     <string name="ringtone_select">Select ringtone…</string>
-    <string name="ringtone_feature_description">Plays ringtone via headphones on arrival</string>
+    <string name="ringtone_feature_description">Rings on arrival even on silent, together with vibration</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="view">View</string>
     <string name="manage">Manage</string>
@@ -174,7 +176,7 @@
     <string name="section_about">About</string>
     <string name="open_source_licenses">Open source licenses</string>
     <string name="settings_version_label">Version %s</string>
-    <string name="rate_geoalarm">Rate GeoAlarm</string>
+    <string name="rate_geoalarm">Rate Alarme Aqui</string>
     <string name="open_google_play">Open Google Play</string>
 
     <!--  Monitoring Screen  -->
@@ -190,6 +192,7 @@
     <string name="section_schedules">Schedules</string>
     <string name="ad_label">Ad</string>
     <string name="new_alarm">New Alarm</string>
+    <string name="home_see_all">All</string>
     <string name="new_schedule">New Schedule</string>
     <string name="edit_schedule">Edit Schedule</string>
     <string name="select_alarm">Select Alarm</string>
@@ -225,7 +228,7 @@
     <string name="shortcut_add_schedule_short">New schedule</string>
     <string name="shortcut_add_schedule_long">Create a new alarm schedule</string>
     <string name="widget_description">Quickly start one of your selected alarms from the home screen</string>
-    <string name="widget_select_title">Geo Alarm Widget</string>
+    <string name="widget_select_title">Alarme Aqui Widget</string>
     <string name="widget_select_subtitle">Select up to 2 alarms for quick start</string>
     <string name="widget_empty_message">No alarms selected. Tap widget to configure in app.</string>
     <string name="widget_active_title">Active alarm: %s</string>
@@ -242,7 +245,7 @@
     <string name="place_reminder_section_enabled">Active</string>
     <string name="place_reminder_section_saved">Saved</string>
     <string name="place_reminder_empty_title">Let places bring up what matters</string>
-    <string name="place_reminder_empty_body">Save notes, checklists, photos, or videos to a place. GeoAlarm keeps a 24/7 watch and reminds you when you arrive.</string>
+    <string name="place_reminder_empty_body">Save notes, checklists, photos, or videos to a place. Alarme Aqui keeps a 24/7 watch and reminds you when you arrive.</string>
     <string name="place_reminder_empty_cta">Add place reminder</string>
     <string name="place_reminder_help_title">Alarms vs reminders</string>
     <string name="place_reminder_help_body">Both can use location, but they are meant for different moments.</string>
@@ -252,7 +255,7 @@
     <string name="place_reminder_help_reminder_body">Use a reminder when you want saved content to appear at a place, even while you are not actively watching a trip.</string>
     <string name="place_reminder_help_done">Got it</string>
     <string name="place_reminder_permission_title">Permissions needed for reliable reminders</string>
-    <string name="place_reminder_permission_body">GeoAlarm needs background location to remind you when you arrive at saved places. Your route is not stored or uploaded.</string>
+    <string name="place_reminder_permission_body">Alarme Aqui needs background location to remind you when you arrive at saved places. Your route is not stored or uploaded.</string>
     <string name="place_reminder_missing_precise">Precise location is off</string>
     <string name="place_reminder_missing_background">Allow background location so reminders can still trigger after you leave the app</string>
     <string name="place_reminder_missing_notifications">Notifications are off</string>

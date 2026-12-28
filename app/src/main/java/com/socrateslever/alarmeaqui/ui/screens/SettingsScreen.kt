@@ -494,6 +494,36 @@ fun SettingsScreen(
                 )
             }
 
+            Column(
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+            ) {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        if (uiState.isPreviewPlaying) {
+                            viewModel.onAction(SettingsAction.PreviewStopRequested(context))
+                        } else {
+                            viewModel.onAction(
+                                SettingsAction.PreviewPlayRequested(
+                                    context,
+                                    ringtoneSettings.ringtoneUri,
+                                    isDefault = ringtoneSettings.ringtoneUri == null,
+                                )
+                            )
+                        }
+                    },
+                    enabled = ringtoneSettings.enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.ringtone_test))
+                }
+                Text(
+                    text = stringResource(R.string.ringtone_test_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
             // Ringtone selection
             Column(
                 modifier = Modifier

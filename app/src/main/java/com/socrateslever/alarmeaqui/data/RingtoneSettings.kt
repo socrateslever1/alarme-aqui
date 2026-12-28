@@ -5,7 +5,7 @@ package com.socrateslever.alarmeaqui.data
  */
 data class RingtoneSettings(
     /** If Enabled */
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     /** Ringtone URI (null = default) */
     val ringtoneUri: String? = null,
     /** Ringtone Name */

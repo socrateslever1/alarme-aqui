@@ -163,8 +163,10 @@
     <string name="payment_shortcut_active_prompt_on">Mostrará o atalho do %s ao desativar</string>
     <string name="ringtone_mode_none">Desativado</string>
     <string name="ringtone_default">Toque padrão</string>
+    <string name="ringtone_test">Testar toque</string>
+    <string name="ringtone_test_hint">Coloque o celular no silencioso e teste: tem que tocar mesmo assim.</string>
     <string name="ringtone_select">Selecionar toque…</string>
-    <string name="ringtone_feature_description">Toca o toque pelos fones de ouvido na chegada</string>
+    <string name="ringtone_feature_description">Toca na chegada mesmo no silencioso, junto com a vibração</string>
     <string name="privacy_policy">Política de Privacidade</string>
     <string name="view">Ver</string>
     <string name="manage">Gerenciar</string>
@@ -190,6 +192,7 @@
     <string name="section_schedules">Agendamentos</string>
     <string name="ad_label">Anúncio</string>
     <string name="new_alarm">Novo alarme</string>
+    <string name="home_see_all">Todos</string>
     <string name="new_schedule">Novo agendamento</string>
     <string name="edit_schedule">Editar agendamento</string>
     <string name="select_alarm">Selecionar alarme</string>

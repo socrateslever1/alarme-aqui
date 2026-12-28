@@ -85,6 +85,7 @@ fun AlarmList(
     highlightedAlarmId: String? = null,
     highlightedScheduleId: String? = null,
     onHighlightFinished: () -> Unit = {},
+    showHero: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -95,7 +96,7 @@ fun AlarmList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        if (showHero) item(span = { GridItemSpan(maxLineSpan) }) {
             HomeHeroCard(
                 nextAlarm = alarms.firstOrNull { it.isEnabled } ?: alarms.firstOrNull(),
                 distanceUnitSystem = distanceUnitSystem,
@@ -291,7 +292,7 @@ fun AlarmItem(
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -306,7 +307,7 @@ fun AlarmItem(
                         .padding(start = 12.dp)
                         .weight(1f),
                     text = alarm.name,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -317,6 +318,7 @@ fun AlarmItem(
                     haptic.performHapticFeedback(HapticFeedbackType.Reject)
                     onToggle(true)
                 },
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(stringResource(R.string.button_start))
             }
@@ -386,7 +388,7 @@ fun ScheduleItem(
                 )
                 Text(
                     text = alarm.name,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -415,7 +417,7 @@ fun DashedAddListItem(
     androidx.compose.foundation.layout.Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 80.dp)
+            .heightIn(min = 56.dp)
             .clickable(onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                 onClick()
@@ -431,7 +433,7 @@ fun DashedAddListItem(
                     cornerRadius = CornerRadius(12.dp.toPx())
                 )
             }
-            .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -469,7 +471,7 @@ private fun HomeHeroCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
@@ -492,9 +494,11 @@ private fun HomeHeroCard(
                 )
                 Text(
                     text = nextAlarm.name,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(

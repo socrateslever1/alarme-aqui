@@ -29,7 +29,7 @@ class SettingsRepository @Inject constructor(
 
     val ringtoneSettingsFlow: Flow<RingtoneSettings> = context.dataStore.data.map { preferences ->
         RingtoneSettings(
-            enabled = preferences[RINGTONE_ENABLED_KEY] ?: false,
+            enabled = preferences[RINGTONE_ENABLED_KEY] ?: true,
             ringtoneUri = preferences[RINGTONE_URI_KEY],
             ringtoneName = preferences[RINGTONE_NAME_KEY]
         )

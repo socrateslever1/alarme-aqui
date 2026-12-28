@@ -689,20 +689,19 @@ class GeoAlarmService : Service() {
             )
         ) // 0 means repeat at index 0
 
-        // Play ringtone based on settings
+        // Play the alarm sound on the alarm stream: rings even on
+        // silent/vibrate, with or without headphones, alongside vibration.
         serviceScope.launch {
             val ringtoneSettings = settingsRepository.ringtoneSettingsFlow.first()
             if (ringtoneSettings.enabled) {
-                if (AudioUtils.isHeadphoneConnected(this@GeoAlarmService)) {
-                    // Headphones connected - play via media channel
-                    mediaPlayer = AudioUtils.playRingtoneViaMedia(this@GeoAlarmService, ringtoneSettings.ringtoneUri)
-                    Log.d("GeoAlarmService", "Playing ringtone via headphones")
-                } else {
-                    // No headphones - vibration only (already triggered above)
-                    Log.d("GeoAlarmService", "No headphones connected, vibration only")
-                }
+                mediaPlayer = AudioUtils.playRingtoneViaMedia(
+                    this@GeoAlarmService,
+                    ringtoneSettings.ringtoneUri,
+                )
+                Log.d("GeoAlarmService", "Playing arrival alarm sound")
+            } else {
+                Log.d("GeoAlarmService", "Alarm sound disabled in settings, vibration only")
             }
-            // When disabled: vibration only (already triggered above)
         }
 
         updateForegroundNotification(buildArrivalNotification())
@@ -932,6 +931,7 @@ class GeoAlarmService : Service() {
             release()
         }
         mediaPlayer = null
+        AudioUtils.abandonAudioFocus(this)
         serviceScope.cancel() // Cancel all coroutines
         WakeLocker.release()
         GeoAlarmWidgetRuntimeStore.clear(this)

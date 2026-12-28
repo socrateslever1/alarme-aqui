@@ -20,6 +20,45 @@ object AudioUtils {
     // Audio focus request for pausing other apps
     private var audioFocusRequest: AudioFocusRequest? = null
 
+    // Alarm volume before we raised it, restored when the alarm stops.
+    private var previousAlarmVolume: Int? = null
+
+    /** Alarm stream: rings even when the phone is on silent/vibrate. */
+    fun alarmAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    /**
+     * Raise the alarm volume to an audible level if it is too low.
+     * Returns the volume to apply, or null when it is already audible.
+     */
+    fun targetAlarmVolume(current: Int, max: Int): Int? {
+        if (max <= 0) return null
+        val audible = (max * 7 + 9) / 10 // at least 70% of max, rounded up
+        return if (current < audible) audible else null
+    }
+
+    private fun ensureAudibleAlarmVolume(context: Context) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+        val target = targetAlarmVolume(current, max) ?: return
+        if (previousAlarmVolume == null) previousAlarmVolume = current
+        runCatching {
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, target, 0)
+        }.onFailure { Log.e(TAG, "Failed to raise alarm volume", it) }
+    }
+
+    fun restoreAlarmVolume(context: Context) {
+        val previous = previousAlarmVolume ?: return
+        previousAlarmVolume = null
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        runCatching {
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, previous, 0)
+        }.onFailure { Log.e(TAG, "Failed to restore alarm volume", it) }
+    }
+
     // Headphone device types
     private val HEADPHONE_TYPES = setOf(
         AudioDeviceInfo.TYPE_WIRED_HEADSET,
@@ -72,12 +111,7 @@ object AudioUtils {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         
         val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
+            .setAudioAttributes(alarmAudioAttributes())
             .build()
         
         audioFocusRequest = focusRequest
@@ -94,11 +128,13 @@ object AudioUtils {
             audioManager.abandonAudioFocusRequest(it)
             audioFocusRequest = null
         }
+        restoreAlarmVolume(context)
     }
 
     /**
-     * Play ringtone via media channel
-     * @param uriString Ringtone URI, null means use default ringtone
+     * Play the arrival alarm on the alarm stream, so it rings even when the
+     * phone is on silent/vibrate, with or without headphones.
+     * @param uriString Ringtone URI, null means use default alarm sound
      * @return MediaPlayer instance, caller is responsible for stop() and release()
      */
     fun playRingtoneViaMedia(context: Context, uriString: String? = null): MediaPlayer? {
@@ -106,28 +142,23 @@ object AudioUtils {
             val ringtoneUri = if (uriString != null) {
                 Uri.parse(uriString)
             } else {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                     ?: return null
             }
 
-            // Request audio focus to pause other music
+            ensureAudibleAlarmVolume(context)
             requestAudioFocus(context)
 
             MediaPlayer().apply {
                 setDataSource(context, ringtoneUri)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
+                setAudioAttributes(alarmAudioAttributes())
                 isLooping = true
                 prepare()
                 start()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to play ringtone via media", e)
+            Log.e(TAG, "Failed to play alarm sound", e)
             null
         }
     }
@@ -140,22 +171,17 @@ object AudioUtils {
             val ringtoneUri = if (uriString != null) {
                 Uri.parse(uriString)
             } else {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                     ?: return null
             }
 
-            // Request audio focus to pause other music
+            ensureAudibleAlarmVolume(context)
             requestAudioFocus(context)
 
             MediaPlayer().apply {
                 setDataSource(context, ringtoneUri)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
+                setAudioAttributes(alarmAudioAttributes())
                 isLooping = false
                 prepare()
                 start()

@@ -28,21 +28,21 @@ class SamsungNowBarGuideTest {
     }
 
     @Test
-    fun `uses Traditional Chinese anchor for Chinese locales`() {
+    fun `uses own Portuguese page for Chinese locales`() {
         assertEquals(
-            "https://jimmy90109.github.io/geo_alarm/samsung-now-bar.html#zh-tw",
+            "https://socrateslever1.github.io/alarme-aqui/samsung-now-bar.html",
             SamsungNowBarGuide.urlForLanguageTag("zh-TW"),
         )
         assertEquals(
-            "https://jimmy90109.github.io/geo_alarm/samsung-now-bar.html#zh-tw",
+            "https://socrateslever1.github.io/alarme-aqui/samsung-now-bar.html",
             SamsungNowBarGuide.urlForLanguageTag("zh-Hant-TW"),
         )
     }
 
     @Test
-    fun `uses English page for non-Chinese locales`() {
+    fun `uses own Portuguese page for non-Chinese locales`() {
         assertEquals(
-            "https://jimmy90109.github.io/geo_alarm/samsung-now-bar.html",
+            "https://socrateslever1.github.io/alarme-aqui/samsung-now-bar.html",
             SamsungNowBarGuide.urlForLanguageTag("en-US"),
         )
     }

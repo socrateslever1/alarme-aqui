@@ -110,6 +110,9 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = getString(R.string.notification_channel_desc)
+                // Arrival alarm may bypass Do Not Disturb when the user
+                // grants notification policy access; harmless otherwise.
+                setBypassDnd(true)
             }
             val notificationManager = getSystemService(NotificationManager::class.java)
             notificationManager.createNotificationChannel(channel)
