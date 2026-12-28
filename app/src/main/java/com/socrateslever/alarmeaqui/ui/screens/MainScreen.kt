@@ -83,6 +83,7 @@ fun MainScreen(
     val isPlaceReminders = navBackStackEntry?.destination?.hasRoute<MainRoutes.PlaceReminders>() == true
     val isTime = navBackStackEntry?.destination?.hasRoute<MainRoutes.Time>() == true
     val isPresence = navBackStackEntry?.destination?.hasRoute<MainRoutes.Presence>() == true
+    val isCasa = navBackStackEntry?.destination?.hasRoute<MainRoutes.Casa>() == true
 
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -98,7 +99,7 @@ fun MainScreen(
         isSettings -> NavTab.SETTINGS
         isPlaceReminders -> NavTab.REMINDERS
         isTime -> NavTab.TIME
-        isPresence -> NavTab.PRESENCE
+        isPresence || isCasa -> NavTab.PRESENCE
         else -> NavTab.HOME
     }
     val showRemindersBadge = !hasSeenPlaceReminderTab && !isPlaceReminders
@@ -173,6 +174,14 @@ fun MainScreen(
         }
     }
 
+    val onOpenCasa: () -> Unit = {
+        if (!isCasa) {
+            navController.navigate(MainRoutes.Casa) {
+                launchSingleTop = true
+            }
+        }
+    }
+
     val onSettingsClick: () -> Unit = {
         if (currentTab != NavTab.SETTINGS) {
             navController.navigate(MainRoutes.Settings) {
@@ -232,6 +241,7 @@ fun MainScreen(
                         onOpenOnboarding = onOpenOnboarding,
                         onOpenItineraries = onOpenItineraries,
                         onOpenDangers = onOpenDangers,
+                        onOpenCasa = onOpenCasa,
                         onReviewHostReadyChanged = onReviewHostReadyChanged,
                         isLandscape = true
                     )
@@ -257,6 +267,7 @@ fun MainScreen(
                     onOpenOnboarding = onOpenOnboarding,
                     onOpenItineraries = onOpenItineraries,
                     onOpenDangers = onOpenDangers,
+                    onOpenCasa = onOpenCasa,
                     onReviewHostReadyChanged = onReviewHostReadyChanged,
                     isLandscape = false
                 )
@@ -303,6 +314,7 @@ fun MainNavHost(
     onOpenOnboarding: () -> Unit,
     onOpenItineraries: () -> Unit = {},
     onOpenDangers: () -> Unit = {},
+    onOpenCasa: () -> Unit = {},
     onReviewHostReadyChanged: (Boolean) -> Unit,
     isLandscape: Boolean
 ) {
@@ -363,7 +375,14 @@ fun MainNavHost(
         }
 
         composable<MainRoutes.Presence> {
-            PresenceScreen(isLandscape = isLandscape)
+            PresenceScreen(isLandscape = isLandscape, onOpenCasa = onOpenCasa)
+        }
+
+        composable<MainRoutes.Casa> {
+            CasaScreen(
+                isLandscape = isLandscape,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable<MainRoutes.Settings> {
@@ -390,6 +409,7 @@ private fun NavDestination.mainTabOrder(): Int = when {
     hasRoute<MainRoutes.Time>() -> NavTab.TIME.ordinal
     hasRoute<MainRoutes.PlaceReminders>() -> NavTab.REMINDERS.ordinal
     hasRoute<MainRoutes.Presence>() -> NavTab.PRESENCE.ordinal
+    hasRoute<MainRoutes.Casa>() -> NavTab.PRESENCE.ordinal
     hasRoute<MainRoutes.Settings>() -> NavTab.SETTINGS.ordinal
     else -> error("Unknown main tab destination: $route")
 }

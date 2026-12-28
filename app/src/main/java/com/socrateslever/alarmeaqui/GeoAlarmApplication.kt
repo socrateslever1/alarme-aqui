@@ -15,6 +15,9 @@ import com.socrateslever.alarmeaqui.data.PlaceReminderRepository
 import com.socrateslever.alarmeaqui.data.SettingsRepository
 import com.socrateslever.alarmeaqui.data.TimeRepository
 import com.socrateslever.alarmeaqui.data.PresenceRepository
+import com.socrateslever.alarmeaqui.data.HomeRepository
+import com.socrateslever.alarmeaqui.home.HomeGeofenceManager
+import com.socrateslever.alarmeaqui.home.HomeMonitor
 import com.socrateslever.alarmeaqui.presence.PresenceMonitor
 import com.socrateslever.alarmeaqui.data.TripRepository
 import com.socrateslever.alarmeaqui.service.ForgotGeofenceManager
@@ -49,6 +52,7 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
     }
     val timeRepository by lazy { TimeRepository(database.timeDao()) }
     val presenceRepository by lazy { PresenceRepository(database.presenceDao()) }
+    val homeRepository by lazy { HomeRepository(database.homeDao()) }
     private val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
     override val appFunctionConfiguration: AppFunctionConfiguration by lazy {
@@ -85,6 +89,9 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
             runCatching { ForgotGeofenceManager(this@GeoAlarmApplication).syncAll() }
             // Presença: religa as conferências em rajada se houver algo ligado.
             runCatching { PresenceMonitor.ensureScheduled(this@GeoAlarmApplication) }
+            // Casa/Tuya: religa vigia de tempo ligado e cercas, se houver regra.
+            runCatching { HomeMonitor.ensureScheduled(this@GeoAlarmApplication) }
+            runCatching { HomeGeofenceManager(this@GeoAlarmApplication).syncAll() }
         }
         observeAlarmChangesAndRefreshWidgets()
     }

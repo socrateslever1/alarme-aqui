@@ -117,6 +117,20 @@
             android:exported="false" />
 
         <receiver
+            android:name=".receiver.HomeCheckReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.socrateslever.alarmeaqui.ACTION_HOME_CHECK" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".receiver.HomeGeofenceReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.GeofenceBroadcastReceiver"
             android:exported="false" />
 

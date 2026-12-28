@@ -15,7 +15,11 @@ sealed interface MainRoutes {
 
     @Serializable
     data object Presence : MainRoutes
-    
+
+    /** Casa inteligente (Tuya): tela dentro da aba Presença. */
+    @Serializable
+    data object Casa : MainRoutes
+
     @Serializable
     data object Settings : MainRoutes
 }

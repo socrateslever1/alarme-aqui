@@ -97,6 +97,7 @@ import java.util.Locale
 @Composable
 fun PresenceScreen(
     isLandscape: Boolean = false,
+    onOpenCasa: () -> Unit = {},
     viewModel: PresenceViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -170,6 +171,48 @@ fun PresenceScreen(
                     homeSet = home.ssid.isNotBlank(),
                     atHome = atHome,
                 )
+            }
+
+            // Casa inteligente (Tuya): entrada para a tela da Casa.
+            item {
+                Card(
+                    onClick = onOpenCasa,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Home,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.home_entry_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                stringResource(R.string.home_entry_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            "›",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             // ---------------------------------------------------------

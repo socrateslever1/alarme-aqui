@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Timer
@@ -138,6 +139,7 @@ fun RingContent(
         RingingService.KIND_CLOCK -> Icons.Filled.Alarm
         RingingService.KIND_FORGOT -> Icons.Filled.PowerSettingsNew
         RingingService.KIND_PRESENCE -> Icons.Filled.Sensors
+        RingingService.KIND_HOME -> Icons.Filled.Home
         else -> Icons.Filled.Timer
     }
     val headline = title.ifBlank {
@@ -147,6 +149,7 @@ fun RingContent(
                 RingingService.KIND_CLOCK -> R.string.time_clock_title
                 RingingService.KIND_FORGOT -> R.string.forgot_title
                 RingingService.KIND_PRESENCE -> R.string.presence_title
+                RingingService.KIND_HOME -> R.string.casa_title
                 else -> R.string.time_timer_done
             }
         )

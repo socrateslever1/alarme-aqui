@@ -25,6 +25,7 @@ import com.socrateslever.alarmeaqui.data.DangerDao
 import com.socrateslever.alarmeaqui.data.ItineraryDao
 import com.socrateslever.alarmeaqui.data.TimeDao
 import com.socrateslever.alarmeaqui.data.PresenceDao
+import com.socrateslever.alarmeaqui.data.HomeDao
 import com.socrateslever.alarmeaqui.data.ReviewPromptRepository
 import com.socrateslever.alarmeaqui.data.ReviewPromptStore
 import com.socrateslever.alarmeaqui.data.location.AndroidCurrentLocationClient
@@ -87,6 +88,9 @@ object DatabaseModule {
 
     @Provides
     fun providePresenceDao(database: AppDatabase): PresenceDao = database.presenceDao()
+
+    @Provides
+    fun provideHomeDao(database: AppDatabase): HomeDao = database.homeDao()
 }
 
 @Module
