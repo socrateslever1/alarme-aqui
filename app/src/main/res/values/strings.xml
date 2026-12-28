@@ -418,4 +418,13 @@
     <string name="active_speed_value">%d km/h</string>
     <string name="active_progress_value">%d%% of the way</string>
     <string name="active_monitoring_short">Monitoring</string>
+    <string name="active_recenter">Recenter map</string>
+    <string name="active_gps_no_permission">Location permission is off for Alarme Aqui, so GPS cannot respond.</string>
+    <string name="active_gps_off">Device location is turned off, so GPS cannot respond.</string>
+    <string name="active_gps_slow">GPS is taking long to respond. Check location permission and battery settings.</string>
+    <string name="active_gps_turn_on">Turn on location</string>
+    <string name="active_gps_open_settings">Open settings</string>
+    <string name="settings_gps_diagnostic_title">Last GPS position</string>
+    <string name="settings_gps_diagnostic_none">No position received yet</string>
+    <string name="settings_gps_diagnostic_value">%1$s · %2$d min ago · %3$s</string>
 </resources>

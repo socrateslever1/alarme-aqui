@@ -146,7 +146,12 @@ class HomeViewModel @Inject constructor(
                 Log.d("HomeViewModel", "Received progress: $progress, dist: $distance")
                 _uiState.value = _uiState.value.copy(
                     monitoringProgress = progress,
-                    monitoringDistance = distance,
+                    // -1 means "unknown yet": never erase a known distance.
+                    monitoringDistance = if (distance >= 0) {
+                        distance
+                    } else {
+                        _uiState.value.monitoringDistance
+                    },
                     monitoringLatitude = if (intent.hasExtra(GeoAlarmService.EXTRA_CURRENT_LAT)) {
                         intent.getDoubleExtra(GeoAlarmService.EXTRA_CURRENT_LAT, 0.0)
                     } else {
@@ -515,6 +520,22 @@ class HomeViewModel @Inject constructor(
      * @param location The initial location if available (optional).
      */
     private fun proceedEnableAlarm(alarm: Alarm, context: Context, location: Location?) {
+        // Seed the active screen immediately so it never opens stuck on
+        // "searching GPS" while the service gets its first fix.
+        if (location != null) {
+            val dest = Location("").apply {
+                latitude = alarm.latitude
+                longitude = alarm.longitude
+            }
+            val remaining = (location.distanceTo(dest) - alarm.radius).toInt()
+            _uiState.value = _uiState.value.copy(
+                monitoringProgress = 0,
+                monitoringDistance = remaining.coerceAtLeast(0),
+                monitoringLatitude = location.latitude,
+                monitoringLongitude = location.longitude,
+                monitoringSpeedMps = if (location.hasSpeed()) location.speed else null,
+            )
+        }
         viewModelScope.launch {
             repository.update(alarm.copy(isEnabled = true))
         }

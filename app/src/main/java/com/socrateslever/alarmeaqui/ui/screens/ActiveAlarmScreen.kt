@@ -1,6 +1,14 @@
 package com.socrateslever.alarmeaqui.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -37,11 +45,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -145,16 +155,34 @@ fun ActiveAlarmScreen(
     onStopAlarm: (Boolean) -> Unit,
 ) {
     val appTheme = LocalAppTheme.current
-    val isFarState = distanceMeters == -1
-    val isArrived = distanceMeters == 0
-    val isSearching = distanceMeters == null
-    val isLandscape = LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE
-    var showCancelConfirm by remember { mutableStateOf(false) }
-    val currentPosition = if (currentLatitude != null && currentLongitude != null) {
+    val currentPositionEarly = if (currentLatitude != null && currentLongitude != null) {
         LatLng(currentLatitude, currentLongitude)
     } else {
         null
     }
+    // If we know where the user is, distance is never "unknown": compute
+    // it locally instead of waiting for the next service broadcast.
+    val effectiveDistanceMeters = when {
+        distanceMeters != null && distanceMeters >= 0 -> distanceMeters
+        currentPositionEarly != null -> {
+            val dest = Location("").apply {
+                latitude = alarm.latitude
+                longitude = alarm.longitude
+            }
+            val here = Location("").apply {
+                latitude = currentPositionEarly.latitude
+                longitude = currentPositionEarly.longitude
+            }
+            (here.distanceTo(dest) - alarm.radius).toInt().coerceAtLeast(0)
+        }
+        else -> null
+    }
+    val isArrived = effectiveDistanceMeters == 0
+    val isFarState = false
+    val isSearching = effectiveDistanceMeters == null
+    val isLandscape = LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE
+    var showCancelConfirm by remember { mutableStateOf(false) }
+    val currentPosition = currentPositionEarly
 
     val targetProgress = when {
         isArrived -> 100f
@@ -178,6 +206,7 @@ fun ActiveAlarmScreen(
                 alarm = alarm,
                 currentPosition = currentPosition,
                 modifier = Modifier.fillMaxSize(),
+                fullMap = true,
             )
         } else {
             SubtleTexture()
@@ -231,7 +260,7 @@ fun ActiveAlarmScreen(
             ) {
                 ActiveContent(
                     alarm = alarm,
-                    distanceMeters = distanceMeters,
+                    distanceMeters = effectiveDistanceMeters,
                     distanceUnitSystem = distanceUnitSystem,
                     currentPosition = currentPosition,
                     speedMps = speedMps,
@@ -418,76 +447,214 @@ private fun ActiveMap(
     alarm: Alarm,
     currentPosition: LatLng?,
     modifier: Modifier = Modifier,
+    fullMap: Boolean = false,
 ) {
     val context = LocalContext.current
     val appTheme = LocalAppTheme.current
     val destination = remember(alarm.id) { LatLng(alarm.latitude, alarm.longitude) }
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(destination, 11.5f)
+        position = CameraPosition.fromLatLngZoom(destination, 12f)
     }
-    LaunchedEffect(currentPosition, destination) {
-        if (currentPosition != null) {
-            val bounds = LatLngBounds.builder()
-                .include(currentPosition)
-                .include(destination)
-                .build()
-            runCatching {
-                cameraPositionState.animate(
-                    CameraUpdateFactory.newLatLngBounds(bounds, 90),
-                    700,
+    var fittedForAlarm by remember(alarm.id) { mutableStateOf(false) }
+    var recenterTick by remember { mutableStateOf(0) }
+
+    fun frameCamera() {
+        val here = currentPosition ?: return
+        val results = FloatArray(1)
+        Location.distanceBetween(
+            here.latitude, here.longitude,
+            destination.latitude, destination.longitude, results,
+        )
+        val distance = results[0]
+        runCatching {
+            if (distance > 30_000f) {
+                // Far trip (e.g. Manaus -> Itacoatiara): framing both ends
+                // shrinks the map to nothing. Stay on the user at city
+                // zoom; the line and marker still point to the destination.
+                cameraPositionState.move(
+                    CameraUpdateFactory.newLatLngZoom(here, 12f),
+                )
+            } else {
+                val bounds = LatLngBounds.builder()
+                    .include(here)
+                    .include(destination)
+                    .build()
+                cameraPositionState.move(
+                    CameraUpdateFactory.newLatLngBounds(bounds, 110),
                 )
             }
         }
     }
+
+    LaunchedEffect(currentPosition, destination) {
+        if (currentPosition != null && !fittedForAlarm) {
+            fittedForAlarm = true
+            frameCamera()
+        }
+    }
+    LaunchedEffect(recenterTick) {
+        if (recenterTick > 0) frameCamera()
+    }
     val properties = remember(appTheme) {
         MapProperties(
             isMyLocationEnabled = false,
-            mapStyleOptions = if (appTheme == AppTheme.NOITE) {
-                MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark)
-            } else {
-                null
-            },
+            mapStyleOptions = MapStyleOptions.loadRawResourceStyle(
+                context,
+                when (appTheme) {
+                    AppTheme.NOITE -> R.raw.map_style_dark
+                    AppTheme.AMANHECER -> R.raw.map_style_warm
+                    AppTheme.MAPA_TOTAL -> R.raw.map_style_mapa
+                },
+            ),
         )
     }
-    GoogleMap(
-        modifier = modifier,
-        cameraPositionState = cameraPositionState,
-        properties = properties,
-        uiSettings = MapUiSettings(
-            zoomControlsEnabled = false,
-            myLocationButtonEnabled = false,
-            scrollGesturesEnabled = true,
-            zoomGesturesEnabled = true,
-            tiltGesturesEnabled = false,
-            rotationGesturesEnabled = false,
-        ),
-    ) {
-        if (currentPosition != null) {
-            Polyline(
-                points = listOf(currentPosition, destination),
-                color = Color(0xFF0E7C72).copy(alpha = 0.75f),
-                width = 6f,
-            )
+    Box(modifier = modifier) {
+        GoogleMap(
+            modifier = Modifier.fillMaxSize(),
+            cameraPositionState = cameraPositionState,
+            properties = properties,
+            uiSettings = MapUiSettings(
+                zoomControlsEnabled = false,
+                myLocationButtonEnabled = false,
+                scrollGesturesEnabled = true,
+                zoomGesturesEnabled = true,
+                tiltGesturesEnabled = false,
+                rotationGesturesEnabled = false,
+            ),
+        ) {
+            if (currentPosition != null) {
+                Polyline(
+                    points = listOf(currentPosition, destination),
+                    color = Color(0xFF0E7C72).copy(alpha = 0.75f),
+                    width = 6f,
+                )
+                Circle(
+                    center = currentPosition,
+                    radius = 90.0,
+                    fillColor = Color(0xFF1A73E8),
+                    strokeColor = Color.White,
+                    strokeWidth = 4f,
+                )
+                Marker(
+                    state = MarkerState(position = currentPosition),
+                    title = stringResource(R.string.active_you),
+                )
+            }
+            Marker(state = MarkerState(position = destination), title = alarm.name)
             Circle(
-                center = currentPosition,
-                radius = 90.0,
-                fillColor = Color(0xFF1A73E8),
-                strokeColor = Color.White,
-                strokeWidth = 4f,
-            )
-            Marker(
-                state = MarkerState(position = currentPosition),
-                title = stringResource(R.string.active_you),
+                center = destination,
+                radius = alarm.radius,
+                fillColor = Color(0xFF0E7C72).copy(alpha = 0.14f),
+                strokeColor = Color(0xFF0E7C72).copy(alpha = 0.85f),
+                strokeWidth = 3f,
             )
         }
-        Marker(state = MarkerState(position = destination), title = alarm.name)
-        Circle(
-            center = destination,
-            radius = alarm.radius,
-            fillColor = Color(0xFF0E7C72).copy(alpha = 0.14f),
-            strokeColor = Color(0xFF0E7C72).copy(alpha = 0.85f),
-            strokeWidth = 3f,
-        )
+        if (currentPosition != null) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = 12.dp,
+                        bottom = if (fullMap) 210.dp else 12.dp,
+                    ),
+            ) {
+                IconButton(onClick = { recenterTick++ }) {
+                    Icon(
+                        imageVector = Icons.Default.MyLocation,
+                        contentDescription = stringResource(R.string.active_recenter),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Never leave "searching GPS" without an exit: if permission is missing
+ * or device location is off, say so with a button; if it just takes
+ * long, offer the same doors after a short wait.
+ */
+@Composable
+private fun SearchingGpsHelp() {
+    val context = LocalContext.current
+    val hasPermission = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+    val locationManager = context.getSystemService(LocationManager::class.java)
+    val locationOn = locationManager?.isLocationEnabled == true
+    var waitedLong by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(15_000)
+        waitedLong = true
+    }
+    if (hasPermission && locationOn && !waitedLong) return
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.LocationOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(
+                        when {
+                            !hasPermission -> R.string.active_gps_no_permission
+                            !locationOn -> R.string.active_gps_off
+                            else -> R.string.active_gps_slow
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!locationOn) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.active_gps_turn_on))
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + context.packageName),
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.active_gps_open_settings))
+                }
+            }
+        }
     }
 }
 
@@ -584,6 +751,10 @@ private fun InfoCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            if (isSearching) {
+                SearchingGpsHelp()
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 text = when {
                     isSearching -> stringResource(R.string.active_searching_gps_hint)

@@ -418,4 +418,13 @@
     <string name="active_speed_value">%d km/h</string>
     <string name="active_progress_value">%d%% do caminho</string>
     <string name="active_monitoring_short">Monitorando</string>
+    <string name="active_recenter">Recentrar mapa</string>
+    <string name="active_gps_no_permission">A permissão de localização está desligada para o Alarme Aqui, por isso o GPS não responde.</string>
+    <string name="active_gps_off">A localização do aparelho está desligada, por isso o GPS não responde.</string>
+    <string name="active_gps_slow">O GPS está demorando para responder. Confira a permissão de localização e a bateria.</string>
+    <string name="active_gps_turn_on">Ativar localização</string>
+    <string name="active_gps_open_settings">Abrir configurações</string>
+    <string name="settings_gps_diagnostic_title">Última posição do GPS</string>
+    <string name="settings_gps_diagnostic_none">Nenhuma posição recebida ainda</string>
+    <string name="settings_gps_diagnostic_value">%1$s · há %2$d min · %3$s</string>
 </resources>

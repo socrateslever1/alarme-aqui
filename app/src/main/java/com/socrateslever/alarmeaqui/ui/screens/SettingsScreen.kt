@@ -1195,6 +1195,27 @@ private fun SettingsAboutSection(
     )
     Spacer(modifier = Modifier.height(8.dp))
     val updateContext = LocalContext.current
+    val lastFix = remember {
+        com.socrateslever.alarmeaqui.service.LocationDiagnosticsStore.read(updateContext)
+    }
+    SettingsCard(
+        title = stringResource(R.string.settings_gps_diagnostic_title),
+        value = if (lastFix == null) {
+            stringResource(R.string.settings_gps_diagnostic_none)
+        } else {
+            val ageMinutes = ((System.currentTimeMillis() - lastFix.timeMillis) / 60_000L)
+                .coerceAtLeast(0)
+            stringResource(
+                R.string.settings_gps_diagnostic_value,
+                "%.5f, %.5f".format(lastFix.latitude, lastFix.longitude),
+                ageMinutes.toInt(),
+                lastFix.provider ?: "-",
+            )
+        },
+        onClick = {},
+        enabled = false,
+    )
+    Spacer(modifier = Modifier.height(8.dp))
     SettingsCard(
         title = stringResource(R.string.update_check_title),
         value = stringResource(R.string.update_check_value),

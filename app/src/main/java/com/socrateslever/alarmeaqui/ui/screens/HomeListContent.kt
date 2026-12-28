@@ -49,7 +49,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
@@ -471,23 +475,37 @@ private fun HomeListContentEmptyPreview() {
 
 @Composable
 private fun FullMapBackground(alarms: List<Alarm>) {
+    val context = LocalContext.current
     val first = alarms.firstOrNull { it.isEnabled } ?: alarms.firstOrNull()
     val center = remember(first?.id) {
         if (first != null) LatLng(first.latitude, first.longitude)
         else LatLng(-3.1190275, -60.0217314) // Manaus
     }
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(center, 12f)
+        position = CameraPosition.fromLatLngZoom(center, 13f)
     }
+    val hasLocationPermission = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
         cameraPositionState = cameraPositionState,
-        properties = MapProperties(isMyLocationEnabled = false),
+        properties = MapProperties(
+            isMyLocationEnabled = hasLocationPermission,
+            // Muted green style: the default Google style read as blown-out
+            // white and made the whole theme feel empty.
+            mapStyleOptions = MapStyleOptions.loadRawResourceStyle(
+                context, R.raw.map_style_mapa,
+            ),
+        ),
         uiSettings = MapUiSettings(
             zoomControlsEnabled = false,
             myLocationButtonEnabled = false,
-            scrollGesturesEnabled = false,
-            zoomGesturesEnabled = false,
+            scrollGesturesEnabled = true,
+            zoomGesturesEnabled = true,
             tiltGesturesEnabled = false,
             rotationGesturesEnabled = false,
         ),

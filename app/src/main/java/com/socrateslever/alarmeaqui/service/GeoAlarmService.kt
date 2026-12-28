@@ -39,6 +39,8 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import android.os.Handler
 import android.media.MediaPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +100,7 @@ class GeoAlarmService : Service() {
         // Geofence IDs
         const val GEOFENCE_DESTINATION_ID = "dest_geofence"
         const val GEOFENCE_WARNING_ID = "warning_5km_geofence"
+        private const val FRESH_FIX_TIMEOUT_MS = 20_000L
     }
 
     // Monitoring zones for adaptive tracking
@@ -113,7 +116,10 @@ class GeoAlarmService : Service() {
     private var currentZone = MonitoringZone.FAR
     private var distanceUnitPreference = DistanceUnitPreference.AUTO
     private var latestProgress = 0
-    private var latestRemainingDistance = 0
+    private var latestRemainingDistance = -1
+    private var latestLatitude: Double? = null
+    private var latestLongitude: Double? = null
+    private var latestSpeedMps: Float? = null
 
     // Alarm Data
     private var alarmName: String = "Alarm"
@@ -188,14 +194,17 @@ class GeoAlarmService : Service() {
                     // totalDistance will be set on first GPS update
                     totalDistance = 0f
                     latestProgress = 0
-                    latestRemainingDistance = 0
+                    latestRemainingDistance = -1
+                    latestLatitude = null
+                    latestLongitude = null
+                    latestSpeedMps = null
                     isArrived = false
 
                     startForegroundService()
                     GeoAlarmWidgetRuntimeStore.saveProgress(this, 0, -1)
                     CoroutineScope(Dispatchers.IO).launch { GeoAlarmGlanceWidget().updateAll(this@GeoAlarmService) }
-                    startSmartHybridMonitoring()
                     isServiceRunning = true
+                    startSmartHybridMonitoring()
                 }
             }
 
@@ -311,8 +320,8 @@ class GeoAlarmService : Service() {
             totalDistance = 0f
             isArrived = false
             startForegroundService()
-            startSmartHybridMonitoring()
             isServiceRunning = true
+            startSmartHybridMonitoring()
         }
     }
 
@@ -408,45 +417,62 @@ class GeoAlarmService : Service() {
      */
     @SuppressLint("MissingPermission")
     private fun startSmartHybridMonitoring() {
-        // Register destination geofence (always active as backup)
         registerDestinationGeofence()
-
-        // Register 5km warning geofence
         registerWarningGeofence()
 
-        // Get initial location to determine starting zone
+        // Seed the UI immediately: start position handed over by the UI,
+        // then last known location, then a fresh fix. The old flow only
+        // used lastLocation to pick a zone and never sent distance or
+        // position to the screen, so far destinations looked like GPS
+        // was searching forever.
+        if (startLat != 0.0 || startLng != 0.0) {
+            onLocationChanged(
+                Location("seed").apply {
+                    latitude = startLat
+                    longitude = startLng
+                    time = System.currentTimeMillis()
+                },
+            )
+        }
         fusedLocationClient.lastLocation.addOnSuccessListener { location ->
-            if (location != null) {
-                val distance = calculateDistanceToDestination(location)
-                Log.d("GeoAlarmService", "Initial distance: ${distance}m")
-
-                val initialZone = determineZone(distance)
-                switchToZone(initialZone)
-
-                // Set initial total distance for progress calculation (Distance - Radius)
-                // This ensures we start at 0% progress relative to the perimeter
-                val remainingDist = distance - radius.toFloat()
-                if (totalDistance == 0f || remainingDist > totalDistance) {
-                    totalDistance = remainingDist
-                }
-            } else {
-                // No last known location, start with FAR zone (power saving)
-                Log.d("GeoAlarmService", "No last known location, starting in FAR zone")
-                switchToZone(MonitoringZone.FAR)
+            if (location != null && isServiceRunning && !isArrived) {
+                onLocationChanged(location)
             }
         }.addOnFailureListener { e ->
             Log.e("GeoAlarmService", "Failed to get last location", e)
-            switchToZone(MonitoringZone.FAR)
+        }
+
+        // Fresh fix so a stale last location does not stick.
+        val cancellation = CancellationTokenSource()
+        Handler(Looper.getMainLooper()).postDelayed(
+            { cancellation.cancel() },
+            FRESH_FIX_TIMEOUT_MS,
+        )
+        fusedLocationClient.getCurrentLocation(
+            Priority.PRIORITY_HIGH_ACCURACY,
+            cancellation.token,
+        ).addOnSuccessListener { location ->
+            if (location != null && isServiceRunning && !isArrived) {
+                onLocationChanged(location)
+            } else if (latestLatitude == null && isServiceRunning) {
+                // Nothing yet: make sure some zone is actively requesting.
+                switchToZone(MonitoringZone.FAR)
+            }
+        }.addOnFailureListener { e ->
+            Log.e("GeoAlarmService", "Fresh location fix failed", e)
+            if (latestLatitude == null && isServiceRunning) {
+                switchToZone(MonitoringZone.FAR)
+            }
+        }
+
+        // Active updates from the start, whatever the distance.
+        if (locationCallback == null) {
+            switchToZone(currentZone)
         }
     }
 
-    private fun determineZone(distance: Float): MonitoringZone {
-        return when {
-            distance > FAR_DISTANCE_THRESHOLD -> MonitoringZone.FAR
-            distance > NEAR_DISTANCE_THRESHOLD -> MonitoringZone.MID
-            else -> MonitoringZone.NEAR
-        }
-    }
+    private fun determineZone(distance: Float): MonitoringZone =
+        MonitoringPolicy.zoneFor(distance)
 
     /**
      * Switch to a new monitoring zone, updating GPS settings accordingly
@@ -461,25 +487,33 @@ class GeoAlarmService : Service() {
 
         when (newZone) {
             MonitoringZone.FAR -> {
-                // Power saving mode - GPS off, rely on geofences
-                stopGpsUpdates()
-                updateNotificationForZone(MonitoringZone.FAR, 0, 0)
-                broadcastProgress(0, -1) // Signal FAR state to UI
+                // Low-frequency balanced updates keep distance/position
+                // flowing to the screen; geofences remain the safety net.
+                // (GPS fully off here was the stuck "searching" bug.)
+                startGpsUpdates(
+                    interval = MonitoringPolicy.updateIntervalMillis(newZone),
+                    priority = MonitoringPolicy.priority(newZone),
+                )
+                updateNotificationForZone(
+                    MonitoringZone.FAR,
+                    latestProgress,
+                    latestRemainingDistance,
+                )
+                broadcastProgress(latestProgress, latestRemainingDistance)
             }
 
             MonitoringZone.MID -> {
-                // Balanced mode - GPS at 1 minute interval
                 startGpsUpdates(
-                    interval = MID_UPDATE_INTERVAL,
-                    priority = Priority.PRIORITY_BALANCED_POWER_ACCURACY
+                    interval = MonitoringPolicy.updateIntervalMillis(newZone),
+                    priority = MonitoringPolicy.priority(newZone),
                 )
             }
 
             MonitoringZone.NEAR -> {
-                // High accuracy mode - GPS at 15 second interval + WakeLock
                 WakeLocker.acquire(this)
                 startGpsUpdates(
-                    interval = NEAR_UPDATE_INTERVAL, priority = Priority.PRIORITY_HIGH_ACCURACY
+                    interval = MonitoringPolicy.updateIntervalMillis(newZone),
+                    priority = MonitoringPolicy.priority(newZone),
                 )
             }
         }
@@ -608,6 +642,10 @@ class GeoAlarmService : Service() {
     }
 
     private fun onLocationChanged(location: Location) {
+        latestLatitude = location.latitude
+        latestLongitude = location.longitude
+        latestSpeedMps = if (location.hasSpeed()) location.speed else null
+        LocationDiagnosticsStore.save(this, location)
         val distanceToDest = calculateDistanceToDestination(location)
         val remainingDist = distanceToDest - radius.toFloat()
         val remainingMeters = remainingDist.toInt()
@@ -789,11 +827,25 @@ class GeoAlarmService : Service() {
 
         when (zone) {
             MonitoringZone.FAR -> {
-                progressStyle.setProgressIndeterminate(true)
-                builder.setProgress(0, 0, true)
-                    .setContentTitle(getString(R.string.notification_title))
-                    .setContentText(getString(R.string.notification_power_saving))
-                    .setShortCriticalText(formattedFarThreshold)
+                if (remainingDistance > 0) {
+                    progressStyle.setProgress(progress)
+                    builder.setProgress(100, progress, false)
+                        .setContentTitle(getString(R.string.notification_title))
+                        .setContentText(
+                            getString(
+                                R.string.notification_distance,
+                                formattedRemainingDistance,
+                                progress,
+                            )
+                        ).setSubText(getString(R.string.notification_power_saving))
+                        .setShortCriticalText(formattedRemainingDistance)
+                } else {
+                    progressStyle.setProgressIndeterminate(true)
+                    builder.setProgress(0, 0, true)
+                        .setContentTitle(getString(R.string.notification_title))
+                        .setContentText(getString(R.string.notification_power_saving))
+                        .setShortCriticalText(formattedFarThreshold)
+                }
             }
 
             MonitoringZone.MID -> {
@@ -930,9 +982,9 @@ class GeoAlarmService : Service() {
             setPackage(packageName) // Explicitly set package for security and receiver matching
             putExtra(EXTRA_PROGRESS, progress)
             putExtra(EXTRA_REMAINING_DISTANCE, remainingDistance)
-            currentLat?.let { putExtra(EXTRA_CURRENT_LAT, it) }
-            currentLng?.let { putExtra(EXTRA_CURRENT_LNG, it) }
-            speedMps?.let { putExtra(EXTRA_SPEED_MPS, it) }
+            (currentLat ?: latestLatitude)?.let { putExtra(EXTRA_CURRENT_LAT, it) }
+            (currentLng ?: latestLongitude)?.let { putExtra(EXTRA_CURRENT_LNG, it) }
+            (speedMps ?: latestSpeedMps)?.let { putExtra(EXTRA_SPEED_MPS, it) }
         }
         sendBroadcast(intent)
         Log.d("GeoAlarmService", "Broadcasting progress: $progress%, $remainingDistance m")
