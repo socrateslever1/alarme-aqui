@@ -810,7 +810,7 @@
     <string name="danger_base_failed">Could not reach the base. Check the address and key.</string>
     <string name="danger_base_connected">Connected · last sync %1$s</string>
     <string name="danger_base_never_synced">Connected · not synced yet</string>
-    <string name="danger_limit_reached">Today's shared marking limit reached. This danger stayed only for you.</string>
+    <string name="danger_limit_reached">Today\'s shared marking limit reached. This danger stayed only for you.</string>
     <string name="danger_vote_sent">Thanks. Your confirmation helps people passing here.</string>
     <string name="danger_note_public_hint">Short public note (optional), no name or phone</string>
 </resources>
