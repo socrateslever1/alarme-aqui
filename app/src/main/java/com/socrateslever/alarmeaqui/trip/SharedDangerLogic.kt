@@ -70,10 +70,11 @@ object SharedDangerLogic {
     fun cleanNote(raw: String): String? {
         var note = raw.trim().take(MAX_NOTE_LENGTH)
         if (note.isBlank()) return null
-        if (emailRegex.containsMatchIn(note) || cpfRegex.containsMatchIn(note)) {
+        if (emailRegex.containsMatchIn(note) || cpfRegex.containsMatchIn(note) ||
+            phoneRegex.containsMatchIn(note)
+        ) {
             return null
         }
-        note = phoneRegex.replace(note, "").trim()
         val normalized = normalize(note)
         for (word in blockedWords) {
             if (Regex("""\b$word\b""").containsMatchIn(normalized)) return null
