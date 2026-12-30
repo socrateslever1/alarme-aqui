@@ -142,7 +142,7 @@ sealed interface PlaceReminderEditAction {
     data object MapInteracted : PlaceReminderEditAction
     data class StartInAppSearch(val mapCenter: LatLng) : PlaceReminderEditAction
     data class InAppSearchQueryChanged(val query: String) : PlaceReminderEditAction
-    data class PlaceSuggestionSelected(val index: Int) : PlaceReminderEditAction
+    data class PlaceSuggestionSelected(val placeId: String) : PlaceReminderEditAction
     data object SubmitInAppSearch : PlaceReminderEditAction
     data object CancelInAppSearch : PlaceReminderEditAction
     data class CandidateChanged(val index: Int) : PlaceReminderEditAction
@@ -230,7 +230,7 @@ class PlaceReminderEditViewModel @Inject constructor(
             PlaceReminderEditAction.MapInteracted -> update { it.copy(hasUserInteractedWithMap = true) }
             is PlaceReminderEditAction.StartInAppSearch -> startInAppSearch(action.mapCenter)
             is PlaceReminderEditAction.InAppSearchQueryChanged -> updateInAppSearchQuery(action.query)
-            is PlaceReminderEditAction.PlaceSuggestionSelected -> selectPlaceSuggestion(action.index)
+            is PlaceReminderEditAction.PlaceSuggestionSelected -> selectPlaceSuggestion(action.placeId)
             PlaceReminderEditAction.SubmitInAppSearch -> submitInAppSearch()
             PlaceReminderEditAction.CancelInAppSearch -> cancelInAppSearch()
             is PlaceReminderEditAction.CandidateChanged -> updateCandidate(action.index)
@@ -470,10 +470,15 @@ class PlaceReminderEditViewModel @Inject constructor(
         }
     }
 
-    private fun selectPlaceSuggestion(index: Int) {
+    private fun selectPlaceSuggestion(placeId: String) {
         if (_uiState.value.controlMode != AlarmEditControlMode.SearchInput) return
         val suggestions = _uiState.value.placeSuggestions
-        val selected = suggestions.getOrNull(index) ?: return
+        // By identity, never by index (see AlarmEditViewModel).
+        val selected = suggestions.firstOrNull { it.placeId == placeId }
+        if (selected == null) {
+            _uiState.value = _uiState.value.copy(inAppSearchError = true)
+            return
+        }
         val sessionId = autocompleteSessionId ?: return
         autocompleteJob?.cancel()
         autocompleteRequestVersion += 1
