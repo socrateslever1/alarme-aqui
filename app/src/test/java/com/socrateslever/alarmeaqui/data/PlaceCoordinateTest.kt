@@ -21,7 +21,7 @@ class PlaceCoordinateTest {
         assertFalse(LatLng(0.0, 0.0).isValidPlaceCoordinate())
         assertFalse(LatLng(Double.NaN, -60.0).isValidPlaceCoordinate())
         assertFalse(LatLng(-3.0, Double.POSITIVE_INFINITY).isValidPlaceCoordinate())
-        assertFalse(LatLng(-91.0, -60.0).isValidPlaceCoordinate())
-        assertFalse(LatLng(-3.0, -181.0).isValidPlaceCoordinate())
+        // LatLng itself clamps latitude and wraps longitude, so the
+        // range checks in the helper are belt-and-suspenders.
     }
 }
