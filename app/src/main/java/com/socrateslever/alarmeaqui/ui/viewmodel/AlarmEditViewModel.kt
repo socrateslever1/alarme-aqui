@@ -13,6 +13,7 @@ import com.socrateslever.alarmeaqui.data.places.PlaceAutocompleteService
 import com.socrateslever.alarmeaqui.data.places.PlaceCandidate
 import com.socrateslever.alarmeaqui.data.places.PlaceSearchService
 import com.socrateslever.alarmeaqui.data.places.PlaceSuggestion
+import com.socrateslever.alarmeaqui.data.places.isValidPlaceCoordinate
 import com.socrateslever.alarmeaqui.share.SharedPlaceSource
 import com.socrateslever.alarmeaqui.widget.WidgetUpdater
 import com.google.android.gms.maps.model.LatLng
@@ -97,12 +98,13 @@ sealed interface AlarmEditAction {
     ) : AlarmEditAction
     data class StartInAppSearch(val mapCenter: LatLng) : AlarmEditAction
     data class InAppSearchQueryChanged(val query: String) : AlarmEditAction
-    data class PlaceSuggestionSelected(val index: Int) : AlarmEditAction
+    data class PlaceSuggestionSelected(val placeId: String) : AlarmEditAction
     data class PlaceHistorySelected(val entry: PlaceHistoryEntry) : AlarmEditAction
     data class PlaceHistoryRemoved(val entry: PlaceHistoryEntry) : AlarmEditAction
     data object SubmitInAppSearch : AlarmEditAction
     data object CancelInAppSearch : AlarmEditAction
     data class CandidateChanged(val index: Int) : AlarmEditAction
+    data class CandidateSelected(val placeId: String) : AlarmEditAction
     data object CandidateConfirmed : AlarmEditAction
     data object CandidateSelectionCancelled : AlarmEditAction
     data object SharedPlaceSearchErrorShown : AlarmEditAction
@@ -187,12 +189,13 @@ class AlarmEditViewModel @Inject constructor(
             is AlarmEditAction.SearchSharedPlace -> searchSharedPlace(action.query, action.source)
             is AlarmEditAction.StartInAppSearch -> startInAppSearch(action.mapCenter)
             is AlarmEditAction.InAppSearchQueryChanged -> updateInAppSearchQuery(action.query)
-            is AlarmEditAction.PlaceSuggestionSelected -> selectPlaceSuggestion(action.index)
+            is AlarmEditAction.PlaceSuggestionSelected -> selectPlaceSuggestion(action.placeId)
             is AlarmEditAction.PlaceHistorySelected -> selectPlaceHistory(action.entry)
             is AlarmEditAction.PlaceHistoryRemoved -> removePlaceHistory(action.entry)
             AlarmEditAction.SubmitInAppSearch -> submitInAppSearch()
             AlarmEditAction.CancelInAppSearch -> cancelInAppSearch()
             is AlarmEditAction.CandidateChanged -> updateCandidate(action.index)
+            is AlarmEditAction.CandidateSelected -> selectCandidate(action.placeId)
             AlarmEditAction.CandidateConfirmed -> confirmCandidate()
             AlarmEditAction.CandidateSelectionCancelled -> cancelCandidateSelection()
             AlarmEditAction.SharedPlaceSearchErrorShown -> dismissSharedPlaceSearchError()
@@ -301,6 +304,10 @@ class AlarmEditViewModel @Inject constructor(
     /** Tapping a history entry fills the destination with zero API calls. */
     private fun selectPlaceHistory(entry: PlaceHistoryEntry) {
         if (_uiState.value.controlMode != AlarmEditControlMode.SearchInput) return
+        if (!LatLng(entry.latitude, entry.longitude).isValidPlaceCoordinate()) {
+            _uiState.value = _uiState.value.copy(inAppSearchError = true)
+            return
+        }
         autocompleteJob?.cancel()
         autocompleteRequestVersion += 1
         autocompleteSessionId?.let(placeAutocompleteService::endSession)
@@ -393,10 +400,18 @@ class AlarmEditViewModel @Inject constructor(
         }
     }
 
-    private fun selectPlaceSuggestion(index: Int) {
+    private fun selectPlaceSuggestion(placeId: String) {
         if (_uiState.value.controlMode != AlarmEditControlMode.SearchInput) return
         val suggestions = _uiState.value.placeSuggestions
-        val selected = suggestions.getOrNull(index) ?: return
+        // Selection is by place identity, never by list index: the
+        // suggestion list can refresh under the user's finger, and an
+        // index would then point at a different place ("selecionei um
+        // lugar, marcou outro"). A stale id selects nothing.
+        val selected = suggestions.firstOrNull { it.placeId == placeId }
+        if (selected == null) {
+            _uiState.value = _uiState.value.copy(inAppSearchError = true)
+            return
+        }
         val sessionId = autocompleteSessionId ?: return
         autocompleteJob?.cancel()
         autocompleteRequestVersion += 1
@@ -572,8 +587,19 @@ class AlarmEditViewModel @Inject constructor(
         }
     }
 
+    /** Tapping a candidate card selects that exact place, by identity. */
+    private fun selectCandidate(placeId: String) {
+        val index = _uiState.value.placeCandidates.indexOfFirst { it.id == placeId }
+        if (index >= 0) updateCandidate(index)
+    }
+
     private fun confirmCandidate() {
         val candidate = _uiState.value.currentCandidate ?: return
+        if (!candidate.location.isValidPlaceCoordinate()) {
+            // Never save a destination without a trustworthy coordinate.
+            showInAppSearchError()
+            return
+        }
         recordHistory(candidate.name, candidate.address, candidate.location)
         _uiState.value = _uiState.value.copy(
             selectedPosition = candidate.location,
@@ -663,6 +689,7 @@ class AlarmEditViewModel @Inject constructor(
     private fun saveAlarm() {
         val state = _uiState.value
         val position = state.selectedPosition ?: return
+        if (!position.isValidPlaceCoordinate()) return
         val name = state.name.trim()
         if (name.isBlank()) return
         val existing = state.existingAlarm

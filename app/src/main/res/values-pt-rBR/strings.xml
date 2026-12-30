@@ -105,6 +105,7 @@
     <string name="shared_place_search_failed">Não foi possível encontrar o local compartilhado. Você pode selecioná-lo no mapa ou buscar novamente.</string>
     <string name="select_shared_place">Selecionar local</string>
     <string name="confirm">Confirmar</string>
+    <string name="confirm_place">Confirmar %1$s</string>
     <string name="getting_current_location">Obtendo sua localização atual…</string>
 
     <!-- Notification strings -->

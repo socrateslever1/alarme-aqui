@@ -79,6 +79,7 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberMarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.AppTheme
@@ -182,7 +183,14 @@ internal fun TripMap(
                 onMapClick = { position -> onMapTap?.invoke(position) },
             ) {
                 markers.forEach { (position, title) ->
-                    Marker(state = MarkerState(position = position), title = title)
+                    key(title, position.latitude, position.longitude) {
+                        Marker(
+                            state = rememberMarkerState(position = position),
+                            title = title,
+                            alpha = 1f,
+                            zIndex = 6f,
+                        )
+                    }
                 }
                 circles.forEach { (position, radius, color) ->
                     Circle(

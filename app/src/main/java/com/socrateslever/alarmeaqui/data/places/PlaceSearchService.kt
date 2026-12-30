@@ -27,6 +27,16 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/**
+ * A coordinate we can trust as a destination: finite, in range, and not
+ * the (0, 0) placeholder a missing/corrupt value decodes to. Anything
+ * else must fail loudly instead of marking the wrong place.
+ */
+fun LatLng.isValidPlaceCoordinate(): Boolean =
+    latitude.isFinite() && longitude.isFinite() &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0 &&
+        !(latitude == 0.0 && longitude == 0.0)
+
 data class PlaceCandidate(
     val id: String,
     val name: String,

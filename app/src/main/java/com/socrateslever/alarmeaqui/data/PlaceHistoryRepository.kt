@@ -3,6 +3,8 @@ package com.socrateslever.alarmeaqui.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.google.android.gms.maps.model.LatLng
+import com.socrateslever.alarmeaqui.data.places.isValidPlaceCoordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.text.Normalizer
 import javax.inject.Inject
@@ -69,6 +71,7 @@ class PlaceHistoryRepository @Inject constructor(
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
+        if (!LatLng(latitude, longitude).isValidPlaceCoordinate()) return
         val current = historyFlow.first()
         val key = PlaceHistoryEntry.keyOf(cleanName, latitude, longitude)
         val existing = current.firstOrNull { it.key == key }
@@ -89,6 +92,7 @@ class PlaceHistoryRepository @Inject constructor(
 
     override suspend fun recordIfAbsent(name: String, latitude: Double, longitude: Double) {
         if (name.isBlank()) return
+        if (!LatLng(latitude, longitude).isValidPlaceCoordinate()) return
         val current = historyFlow.first()
         val key = PlaceHistoryEntry.keyOf(name.trim(), latitude, longitude)
         if (current.none { it.key == key }) {
@@ -133,7 +137,10 @@ class PlaceHistoryRepository @Inject constructor(
                     lastUsedAt = o.optLong("lastUsedAt"),
                     useCount = o.optInt("useCount", 1),
                 )
-            }.filter { it.name.isNotBlank() }
+            }.filter {
+                it.name.isNotBlank() &&
+                    LatLng(it.latitude, it.longitude).isValidPlaceCoordinate()
+            }
         }.getOrDefault(emptyList())
     }
 

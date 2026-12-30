@@ -459,7 +459,7 @@ class AlarmEditViewModelTest {
         viewModel.onAction(AlarmEditAction.InAppSearchQueryChanged("Place"))
         advanceUntilIdle()
 
-        viewModel.onAction(AlarmEditAction.PlaceSuggestionSelected(1))
+        viewModel.onAction(AlarmEditAction.PlaceSuggestionSelected("two"))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -473,6 +473,40 @@ class AlarmEditViewModelTest {
         assertEquals(AlarmEditControlMode.SearchInput, viewModel.uiState.value.controlMode)
         assertEquals(suggestions, viewModel.uiState.value.placeSuggestions)
         assertEquals("Place", viewModel.uiState.value.inAppSearchQuery)
+    }
+
+    @Test
+    fun `stale suggestion id never selects another place`() = runTest {
+        // Reproduces "selecionei um lugar, marcou outro": the suggestion
+        // list can refresh under the user's finger, so selection must be
+        // by place identity, never by list index. A stale id (place no
+        // longer in the list) must select nothing and show the error.
+        val suggestions = listOf(
+            PlaceSuggestion("one", "First", "First address", "First full"),
+            PlaceSuggestion("two", "Second", "Second address", "Second full")
+        )
+        val candidates = listOf(
+            placeCandidate("one", "First", 25.0, 121.5),
+            placeCandidate("two", "Second", 25.1, 121.6)
+        )
+        val autocompleteService = FakePlaceAutocompleteService(suggestions, candidates)
+        val viewModel = createViewModel(
+            buildRepository(),
+            placeAutocompleteService = autocompleteService
+        )
+        viewModel.onAction(AlarmEditAction.StartInAppSearch(LatLng(25.04, 121.52)))
+        viewModel.onAction(AlarmEditAction.InAppSearchQueryChanged("Place"))
+        advanceUntilIdle()
+
+        viewModel.onAction(AlarmEditAction.PlaceSuggestionSelected("gone"))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(AlarmEditControlMode.SearchInput, state.controlMode)
+        assertTrue(state.inAppSearchError)
+        assertNull(state.selectedPosition)
+        assertTrue(state.placeCandidates.isEmpty())
+        assertTrue(autocompleteService.selectedPlaceIds.isEmpty())
     }
 
     @Test

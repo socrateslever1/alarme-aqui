@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberMarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlin.math.cos
 import kotlin.math.log2
@@ -172,7 +174,14 @@ internal fun PlaceReminderSelectedPlaceSection(
                         properties = mapProperties,
                         uiSettings = previewMapUiSettings,
                     ) {
-                        Marker(state = MarkerState(position = position), title = state.placeName)
+                        key(position.latitude, position.longitude) {
+                            Marker(
+                                state = rememberMarkerState(position = position),
+                                title = state.placeName,
+                                alpha = 1f,
+                                zIndex = 6f,
+                            )
+                        }
                         Circle(
                             center = position,
                             radius = state.radiusMeters.toDouble(),

@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +62,9 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberMarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.socrateslever.alarmeaqui.R
 import com.socrateslever.alarmeaqui.data.Alarm
@@ -573,7 +576,17 @@ private fun FullMapBackground(alarms: List<Alarm>, dangers: List<DangerPoint> = 
     ) {
         alarms.forEach { alarm ->
             val pos = LatLng(alarm.latitude, alarm.longitude)
-            Marker(state = MarkerState(position = pos), title = alarm.name)
+            key(alarm.id, pos.latitude, pos.longitude) {
+                Marker(
+                    state = rememberMarkerState(position = pos),
+                    title = alarm.name,
+                    icon = BitmapDescriptorFactory.defaultMarker(
+                        BitmapDescriptorFactory.HUE_RED,
+                    ),
+                    alpha = 1f,
+                    zIndex = 6f,
+                )
+            }
             Circle(
                 center = pos,
                 radius = alarm.radius,
@@ -584,7 +597,17 @@ private fun FullMapBackground(alarms: List<Alarm>, dangers: List<DangerPoint> = 
         }
         dangers.filter { it.isActive }.forEach { danger ->
             val pos = LatLng(danger.latitude, danger.longitude)
-            Marker(state = MarkerState(position = pos), title = danger.name)
+            key(danger.id, pos.latitude, pos.longitude) {
+                Marker(
+                    state = rememberMarkerState(position = pos),
+                    title = danger.name,
+                    icon = BitmapDescriptorFactory.defaultMarker(
+                        BitmapDescriptorFactory.HUE_YELLOW,
+                    ),
+                    alpha = 1f,
+                    zIndex = 5f,
+                )
+            }
             Circle(
                 center = pos,
                 radius = danger.radiusMeters,

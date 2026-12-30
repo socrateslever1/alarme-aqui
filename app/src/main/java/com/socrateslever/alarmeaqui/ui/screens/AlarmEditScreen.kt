@@ -96,7 +96,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -164,8 +166,11 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberMarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // Manaus: the app is Brazilian; never open the map on another continent
@@ -430,7 +435,7 @@ fun AlarmEditPortraitLayout(
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
-    onSuggestionSelected: (Int) -> Unit,
+    onSuggestionSelected: (String) -> Unit,
     onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
     onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
@@ -558,7 +563,7 @@ fun AlarmEditLandscapeLayout(
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
-    onSuggestionSelected: (Int) -> Unit,
+    onSuggestionSelected: (String) -> Unit,
     onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
     onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
@@ -686,7 +691,7 @@ private fun AlarmEditPortraitStepOnePage(
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
-    onSuggestionSelected: (Int) -> Unit,
+    onSuggestionSelected: (String) -> Unit,
     onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
     onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
@@ -804,7 +809,7 @@ private fun AlarmEditLandscapeStepOnePage(
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
     onSearchCancel: () -> Unit,
-    onSuggestionSelected: (Int) -> Unit,
+    onSuggestionSelected: (String) -> Unit,
     onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
     onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onMapClick: (LatLng) -> Unit,
@@ -1213,10 +1218,16 @@ fun AlarmEditMapContent(
         ) {
             val previewPosition = uiState.currentCandidate?.location ?: uiState.selectedPosition
             previewPosition?.let { pos ->
-                Marker(
-                    state = MarkerState(position = pos),
-                    title = uiState.currentCandidate?.name ?: stringResource(R.string.destination_marker_title)
-                )
+                // Keyed by the exact selected coordinate: the pin can
+                // never linger on a previously selected place.
+                key(pos.latitude, pos.longitude) {
+                    Marker(
+                        state = rememberMarkerState(position = pos),
+                        title = uiState.currentCandidate?.name
+                            ?: stringResource(R.string.destination_marker_title),
+                        zIndex = 5f,
+                    )
+                }
                 if (uiState.controlMode == AlarmEditControlMode.Radius) {
                     Circle(
                         center = pos,
@@ -1298,7 +1309,7 @@ private fun rememberSystemDisplayCornerRadiusDp(fallback: androidx.compose.ui.un
 @Composable
 private fun AlarmEditSuggestionList(
     uiState: AlarmEditUiState,
-    onSuggestionSelected: (Int) -> Unit,
+    onSuggestionSelected: (String) -> Unit,
     onHistorySelected: (PlaceHistoryEntry) -> Unit = {},
     onHistoryRemoved: (PlaceHistoryEntry) -> Unit = {},
     onSearchOnline: () -> Unit = {},
@@ -1383,7 +1394,7 @@ private fun AlarmEditSuggestionList(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSuggestionSelected(index) }
+                            .clickable { onSuggestionSelected(suggestion.placeId) }
                             .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
                         Text(
@@ -1792,12 +1803,56 @@ private fun SharedPlaceCandidateControl(
     elevation: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier
 ) {
+    // Fresh carousel for every selection: rememberCarouselState is
+    // saveable, so without this key a previous search's index could be
+    // restored over the place the user just selected, moving the pin
+    // to another candidate. The key pins state to this exact result
+    // set and the exact selected place.
+    val selectionKey = candidates.joinToString("|") { it.id } +
+        "#" + (candidates.getOrNull(currentIndex)?.id ?: "")
+    key(selectionKey) {
+        CandidateCarousel(
+            candidates = candidates,
+            currentIndex = currentIndex,
+            onCandidateChanged = onCandidateChanged,
+            onConfirm = onConfirm,
+            onCancel = onCancel,
+            elevation = elevation,
+            modifier = modifier,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CandidateCarousel(
+    candidates: List<PlaceCandidate>,
+    currentIndex: Int,
+    onCandidateChanged: (Int) -> Unit,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    elevation: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
+) {
     val carouselState = rememberCarouselState(
         initialItem = currentIndex.coerceIn(0, (candidates.size - 1).coerceAtLeast(0)),
         itemCount = { candidates.size }
     )
-    LaunchedEffect(carouselState.currentItem) {
-        onCandidateChanged(carouselState.currentItem)
+    val scope = rememberCoroutineScope()
+    // Only a real user scroll may change the selected place. The
+    // carousel's initial settle must never override the place the
+    // user tapped in the suggestion list.
+    var userScrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(carouselState) {
+        snapshotFlow { carouselState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (scrolling) {
+                    userScrolled = true
+                } else if (userScrolled) {
+                    onCandidateChanged(carouselState.currentItem)
+                }
+            }
     }
 
     Card(
@@ -1826,6 +1881,11 @@ private fun SharedPlaceCandidateControl(
                     modifier = Modifier
                         .fillMaxSize()
                         .maskClip(RoundedCornerShape(28.dp))
+                        .clickable {
+                            userScrolled = true
+                            onCandidateChanged(index)
+                            scope.launch { carouselState.animateScrollToItem(index) }
+                        }
                 ) {
                     Box(
                         modifier = Modifier
@@ -1905,7 +1965,12 @@ private fun SharedPlaceCandidateControl(
                     onClick = onConfirm,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(stringResource(R.string.confirm))
+                    Text(
+                        text = candidates.getOrNull(currentIndex)?.let {
+                            stringResource(R.string.confirm_place, it.name)
+                        } ?: stringResource(R.string.confirm),
+                        maxLines = 1,
+                    )
                 }
             }
         }

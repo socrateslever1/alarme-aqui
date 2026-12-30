@@ -105,6 +105,7 @@
     <string name="shared_place_search_failed">找不到分享的地點，請在地圖上選擇或重新搜尋。</string>
     <string name="select_shared_place">選擇地點</string>
     <string name="confirm">確認</string>
+    <string name="confirm_place">確認 %1$s</string>
     <string name="getting_current_location">正在取得你的位置…</string>
 
     <!-- 通知字串 -->

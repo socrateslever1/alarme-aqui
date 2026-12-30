@@ -5,6 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.location.Location
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
@@ -86,6 +90,8 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.BitmapDescriptor
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.Dash
 import com.google.android.gms.maps.model.Gap
 import com.google.android.gms.maps.model.MapStyleOptions
@@ -95,6 +101,7 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberMarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.socrateslever.alarmeaqui.R
@@ -683,19 +690,39 @@ private fun ActiveMap(
                 )
             }
             if (currentPosition != null) {
+                // Halo + car badge, fully opaque and on top of every
+                // other map element: your position is the one thing
+                // that can never look dimmed ("ofuscado") on screen.
                 Circle(
                     center = currentPosition,
-                    radius = 90.0,
-                    fillColor = Color(0xFF1A73E8),
-                    strokeColor = Color.White,
+                    radius = 70.0,
+                    fillColor = Color(0xFF1A73E8).copy(alpha = 0.22f),
+                    strokeColor = Color(0xFF1A73E8),
                     strokeWidth = 4f,
+                    zIndex = 8f,
                 )
+                key(currentPosition.latitude, currentPosition.longitude) {
+                    Marker(
+                        state = rememberMarkerState(position = currentPosition),
+                        title = stringResource(R.string.active_you),
+                        icon = carMarkerIcon(),
+                        anchor = Offset(0.5f, 0.5f),
+                        alpha = 1f,
+                        zIndex = 10f,
+                    )
+                }
+            }
+            key(destination.latitude, destination.longitude) {
                 Marker(
-                    state = MarkerState(position = currentPosition),
-                    title = stringResource(R.string.active_you),
+                    state = rememberMarkerState(position = destination),
+                    title = alarm.name,
+                    icon = BitmapDescriptorFactory.defaultMarker(
+                        BitmapDescriptorFactory.HUE_RED,
+                    ),
+                    alpha = 1f,
+                    zIndex = 6f,
                 )
             }
-            Marker(state = MarkerState(position = destination), title = alarm.name)
             Circle(
                 center = destination,
                 radius = alarm.radius,
@@ -706,7 +733,17 @@ private fun ActiveMap(
             // Próximas paradas do roteiro
             stops.drop(1).forEach { stop ->
                 val pos = LatLng(stop.latitude, stop.longitude)
-                Marker(state = MarkerState(position = pos), title = stop.name)
+                key(stop.id, pos.latitude, pos.longitude) {
+                    Marker(
+                        state = rememberMarkerState(position = pos),
+                        title = stop.name,
+                        icon = BitmapDescriptorFactory.defaultMarker(
+                            BitmapDescriptorFactory.HUE_ORANGE,
+                        ),
+                        alpha = 1f,
+                        zIndex = 5f,
+                    )
+                }
                 Circle(
                     center = pos,
                     radius = stop.radiusMeters,
@@ -718,7 +755,17 @@ private fun ActiveMap(
             // Perigos ativos no caminho
             dangers.filter { it.isActive }.forEach { danger ->
                 val pos = LatLng(danger.latitude, danger.longitude)
-                Marker(state = MarkerState(position = pos), title = danger.name)
+                key(danger.id, pos.latitude, pos.longitude) {
+                    Marker(
+                        state = rememberMarkerState(position = pos),
+                        title = danger.name,
+                        icon = BitmapDescriptorFactory.defaultMarker(
+                            BitmapDescriptorFactory.HUE_YELLOW,
+                        ),
+                        alpha = 1f,
+                        zIndex = 5f,
+                    )
+                }
                 Circle(
                     center = pos,
                     radius = danger.radiusMeters,
@@ -1559,4 +1606,54 @@ private fun ActiveSearchingPreview() {
             onStopAlarm = {},
         )
     }
+}
+
+private var cachedCarMarkerIcon: BitmapDescriptor? = null
+
+/**
+ * Your car on the map: opaque blue badge with a white border and a
+ * white car silhouette, drawn large enough to read at a glance in
+ * every theme. Cached; the bitmap never changes.
+ */
+private fun carMarkerIcon(): BitmapDescriptor {
+    cachedCarMarkerIcon?.let { return it }
+    val size = 144
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val center = size / 2f
+    // White border ring, then the blue disc.
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(center, center, center - 2f, paint)
+    paint.color = android.graphics.Color.rgb(0x1A, 0x73, 0xE8)
+    canvas.drawCircle(center, center, center - 12f, paint)
+    // Car silhouette (top view): body, cabin and wheels in white/blue.
+    paint.color = android.graphics.Color.WHITE
+    val body = AndroidPath().apply {
+        moveTo(center - 26f, center + 34f)
+        lineTo(center - 26f, center - 6f)
+        quadTo(center - 26f, center - 16f, center - 16f, center - 20f)
+        lineTo(center - 12f, center - 38f)
+        quadTo(center - 10f, center - 46f, center, center - 46f)
+        quadTo(center + 10f, center - 46f, center + 12f, center - 38f)
+        lineTo(center + 16f, center - 20f)
+        quadTo(center + 26f, center - 16f, center + 26f, center - 6f)
+        lineTo(center + 26f, center + 34f)
+        quadTo(center + 26f, center + 42f, center + 18f, center + 42f)
+        lineTo(center - 18f, center + 42f)
+        quadTo(center - 26f, center + 42f, center - 26f, center + 34f)
+        close()
+    }
+    canvas.drawPath(body, paint)
+    // Windshield and rear window cut back to blue.
+    paint.color = android.graphics.Color.rgb(0x1A, 0x73, 0xE8)
+    canvas.drawRoundRect(
+        center - 15f, center - 34f, center + 15f, center - 16f, 6f, 6f, paint,
+    )
+    canvas.drawRoundRect(
+        center - 15f, center + 18f, center + 15f, center + 32f, 6f, 6f, paint,
+    )
+    val descriptor = BitmapDescriptorFactory.fromBitmap(bitmap)
+    cachedCarMarkerIcon = descriptor
+    return descriptor
 }
