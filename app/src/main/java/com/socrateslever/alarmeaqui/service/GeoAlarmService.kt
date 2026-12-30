@@ -994,6 +994,13 @@ class GeoAlarmService : Service() {
         if (now - dangerZonesLoadedAt > 60_000L) {
             dangerZonesLoadedAt = now
             CoroutineScope(Dispatchers.IO).launch {
+                // Perigos compartilhados da região entram no cache e
+                // avisam igual aos meus; sem internet, vale o cache.
+                runCatching {
+                    tripRepository.syncSharedDangers(
+                        location.latitude, location.longitude,
+                    )
+                }
                 val zones = runCatching { tripRepository.activeDangerZones() }
                     .getOrDefault(emptyList())
                 withContext(Dispatchers.Main) { dangerZones = zones }

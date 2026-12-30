@@ -1,5 +1,6 @@
 package com.socrateslever.alarmeaqui.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Entity
@@ -47,6 +48,19 @@ data class DangerPoint(
     val radiusMeters: Double = 1_000.0,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Categoria (DangerCategory.name); padrão dos perigos antigos. */
+    @ColumnInfo(defaultValue = "'OUTRO'") val category: String = "OUTRO",
+    /** true = visível para quem usa o app (base compartilhada). */
+    @ColumnInfo(defaultValue = "0") val shared: Boolean = false,
+    /** Id na base compartilhada; null = ainda não subiu ou é só meu. */
+    val remoteId: String? = null,
+    @ColumnInfo(defaultValue = "0") val confirmations: Int = 0,
+    @ColumnInfo(defaultValue = "0") val reports: Int = 0,
+    @ColumnInfo(defaultValue = "0") val lastConfirmedAt: Long = 0L,
+    /** true = marcado neste aparelho; false = cópia de outro usuário. */
+    @ColumnInfo(defaultValue = "1") val isMine: Boolean = true,
+    /** Compartilhado aguardando internet/base para subir. */
+    @ColumnInfo(defaultValue = "0") val pendingSync: Boolean = false,
 )
 
 @Entity(tableName = "clock_alarms")
@@ -149,6 +163,19 @@ interface DangerDao {
 
     @Delete
     suspend fun deleteDanger(danger: DangerPoint)
+
+    @Query("SELECT * FROM danger_points WHERE pendingSync = 1 AND isMine = 1")
+    suspend fun getPendingSync(): List<DangerPoint>
+
+    @Query("SELECT * FROM danger_points WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun getByRemoteId(remoteId: String): DangerPoint?
+
+    @Query(
+        "SELECT COUNT(*) FROM danger_points WHERE isMine = 1 AND shared = 1 " +
+            "AND createdAt >= :sinceMillis"
+    )
+    suspend fun countSharedSince(sinceMillis: Long): Int
+
 }
 
 @Dao

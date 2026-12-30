@@ -48,7 +48,10 @@ class GeoAlarmApplication : Application(), AppFunctionConfiguration.Provider {
     }
     val settingsRepository by lazy { SettingsRepository(this) }
     val tripRepository by lazy {
-        TripRepository(database.itineraryDao(), database.dangerDao())
+        TripRepository(
+            database.itineraryDao(), database.dangerDao(),
+            com.socrateslever.alarmeaqui.data.SharedDangerClient(this),
+        )
     }
     val timeRepository by lazy { TimeRepository(database.timeDao()) }
     val presenceRepository by lazy { PresenceRepository(database.presenceDao()) }

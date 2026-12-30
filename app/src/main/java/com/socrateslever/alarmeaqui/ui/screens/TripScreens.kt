@@ -86,6 +86,8 @@ import com.socrateslever.alarmeaqui.data.AppTheme
 import com.socrateslever.alarmeaqui.data.DangerPoint
 import com.socrateslever.alarmeaqui.data.Itinerary
 import com.socrateslever.alarmeaqui.data.ItineraryStop
+import com.socrateslever.alarmeaqui.trip.DangerCategory
+import com.socrateslever.alarmeaqui.trip.SharedDangerLogic
 import com.socrateslever.alarmeaqui.trip.ItineraryLogic
 import com.socrateslever.alarmeaqui.ui.theme.LocalAppTheme
 import com.socrateslever.alarmeaqui.ui.viewmodel.ItineraryWithStops
@@ -141,6 +143,8 @@ internal fun TripMap(
     circles: List<Triple<LatLng, Double, Color>> = emptyList(),
     center: LatLng? = null,
     onMapTap: ((LatLng) -> Unit)? = null,
+    draggablePin: LatLng? = null,
+    onPinMoved: ((LatLng) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val appTheme = LocalAppTheme.current
@@ -191,6 +195,26 @@ internal fun TripMap(
                             zIndex = 6f,
                         )
                     }
+                }
+                if (draggablePin != null) {
+                    val pinState = rememberMarkerState(position = draggablePin)
+                    LaunchedEffect(draggablePin) {
+                        if (pinState.position != draggablePin) {
+                            pinState.position = draggablePin
+                        }
+                    }
+                    LaunchedEffect(pinState.position) {
+                        if (pinState.position != draggablePin) {
+                            onPinMoved?.invoke(pinState.position)
+                        }
+                    }
+                    Marker(
+                        state = pinState,
+                        title = draggablePin.let { "" },
+                        draggable = true,
+                        alpha = 1f,
+                        zIndex = 10f,
+                    )
                 }
                 circles.forEach { (position, radius, color) ->
                     Circle(
@@ -848,23 +872,30 @@ fun DangersScreen(
     var editing by remember { mutableStateOf<DangerPoint?>(null) }
     var pendingDelete by remember { mutableStateOf<DangerPoint?>(null) }
     val defaultDangerName = stringResource(R.string.danger_default_name)
+    val now = System.currentTimeMillis()
+    val mine = dangers.filter { it.isMine }
+    val sharedByOthers = dangers.filter { danger ->
+        !danger.isMine && SharedDangerLogic.isVisible(
+            DangerCategory.fromName(danger.category),
+            danger.lastConfirmedAt.takeIf { it > 0 } ?: danger.createdAt,
+            danger.confirmations, danger.reports, now,
+        )
+    }
 
     LaunchedEffect(Unit) { mapCenter = viewModel.currentPosition() }
     LaunchedEffect(message) {
-        when (message) {
-            TripMessage.DangerMarked -> {
-                Toast.makeText(
-                    context, R.string.danger_marked_here, Toast.LENGTH_SHORT,
-                ).show()
-                viewModel.consumeMessage()
-            }
-            TripMessage.NoLocation -> {
-                Toast.makeText(
-                    context, R.string.danger_no_location, Toast.LENGTH_LONG,
-                ).show()
-                viewModel.consumeMessage()
-            }
-            else -> Unit
+        val textRes = when (message) {
+            TripMessage.DangerMarked -> R.string.danger_marked_here
+            TripMessage.NoLocation -> R.string.danger_no_location
+            TripMessage.SharedLimitReached -> R.string.danger_limit_reached
+            TripMessage.SharedBaseOk -> R.string.danger_base_ok
+            TripMessage.SharedBaseFailed -> R.string.danger_base_failed
+            TripMessage.VoteSent -> R.string.danger_vote_sent
+            else -> null
+        }
+        if (textRes != null) {
+            Toast.makeText(context, textRes, Toast.LENGTH_LONG).show()
+            viewModel.consumeMessage()
         }
     }
 
@@ -888,23 +919,38 @@ fun DangersScreen(
                 TripMap(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(230.dp),
-                    markers = dangers.map {
+                        .height(260.dp),
+                    markers = (mine + sharedByOthers).map {
                         LatLng(it.latitude, it.longitude) to it.name
                     },
-                    circles = dangers.filter { it.isActive }.map {
-                        Triple(
-                            LatLng(it.latitude, it.longitude),
-                            it.radiusMeters,
-                            Color(0xFFBA2B1E),
+                    circles = (mine + sharedByOthers)
+                        .filter { it.isActive }.map {
+                            Triple(
+                                LatLng(it.latitude, it.longitude),
+                                it.radiusMeters,
+                                if (it.isMine) {
+                                    Color(0xFFBA2B1E)
+                                } else {
+                                    Color(0xFFB7791F)
+                                },
+                            )
+                        },
+                    center = mapCenter,
+                    draggablePin = editing?.let {
+                        LatLng(it.latitude, it.longitude)
+                    },
+                    onPinMoved = { position ->
+                        editing = editing?.copy(
+                            latitude = position.latitude,
+                            longitude = position.longitude,
                         )
                     },
-                    center = mapCenter,
                     onMapTap = { position ->
                         editing = DangerPoint(
                             name = "",
                             latitude = position.latitude,
                             longitude = position.longitude,
+                            shared = true,
                         )
                     },
                 )
@@ -925,109 +971,51 @@ fun DangersScreen(
                     Text(stringResource(R.string.danger_mark_here))
                 }
             }
-            if (dangers.isEmpty()) {
+            item {
+                SharedBaseCard(viewModel)
+            }
+            item {
+                Text(
+                    stringResource(R.string.danger_mine_section),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (mine.isEmpty()) {
+                item { DangerEmptyCard() }
+            }
+            items(mine, key = { it.id }) { danger ->
+                MyDangerCard(
+                    danger = danger,
+                    onToggle = { active ->
+                        viewModel.updateDanger(danger.copy(isActive = active))
+                    },
+                    onEdit = { editing = danger },
+                    onDelete = { pendingDelete = danger },
+                )
+            }
+            item {
+                Text(
+                    stringResource(R.string.danger_shared_section),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (sharedByOthers.isEmpty()) {
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        ),
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                stringResource(R.string.danger_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
+                    Text(
+                        stringResource(R.string.danger_shared_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            items(dangers, key = { it.id }) { danger ->
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Filled.WarningAmber,
-                                contentDescription = null,
-                                tint = if (danger.isActive) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    danger.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    listOf(
-                                        radiusLabel(danger.radiusMeters),
-                                        danger.note,
-                                    ).filter { it.isNotBlank() }
-                                        .joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Switch(
-                                checked = danger.isActive,
-                                onCheckedChange = { active ->
-                                    viewModel.updateDanger(
-                                        danger.copy(isActive = active)
-                                    )
-                                },
-                            )
-                        }
-                        Text(
-                            stringResource(R.string.danger_active),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { editing = danger }) {
-                                Icon(
-                                    Icons.Filled.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.common_edit))
-                            }
-                            IconButton(onClick = { pendingDelete = danger }) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = stringResource(
-                                        R.string.danger_delete
-                                    ),
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    }
-                }
+            items(sharedByOthers, key = { it.id }) { danger ->
+                SharedDangerCard(
+                    danger = danger,
+                    onConfirm = { viewModel.voteDanger(danger, confirm = true) },
+                    onReport = { viewModel.voteDanger(danger, confirm = false) },
+                )
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -1037,6 +1025,12 @@ fun DangersScreen(
         DangerEditDialog(
             initial = danger,
             onDismiss = { editing = null },
+            onPositionChange = { position ->
+                editing = danger.copy(
+                    latitude = position.latitude,
+                    longitude = position.longitude,
+                )
+            },
             onSave = { saved ->
                 if (dangers.any { it.id == saved.id }) {
                     viewModel.updateDanger(saved)
@@ -1073,14 +1067,298 @@ fun DangersScreen(
 }
 
 @Composable
+private fun DangerEmptyCard() {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(R.string.danger_empty),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun dangerSubtitle(danger: DangerPoint): String {
+    val category = DangerCategory.fromName(danger.category).labelPt
+    val age = stringResource(
+        R.string.danger_marked_age,
+        SharedDangerLogic.ageLabelPt(
+            danger.createdAt, System.currentTimeMillis(),
+        ),
+    )
+    return listOf(
+        category,
+        radiusLabel(danger.radiusMeters),
+        age,
+        danger.note,
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+@Composable
+private fun MyDangerCard(
+    danger: DangerPoint,
+    onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = if (danger.isActive) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        danger.name.ifBlank {
+                            DangerCategory.fromName(danger.category).labelPt
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        dangerSubtitle(danger),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(
+                            when {
+                                danger.pendingSync ->
+                                    R.string.danger_pending_sync
+                                danger.shared -> R.string.danger_shared_badge
+                                else -> R.string.danger_only_me_badge
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Switch(
+                    checked = danger.isActive,
+                    onCheckedChange = onToggle,
+                )
+            }
+            Text(
+                stringResource(R.string.danger_active),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onEdit) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.common_edit))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(
+                            R.string.danger_delete
+                        ),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedDangerCard(
+    danger: DangerPoint,
+    onConfirm: () -> Unit,
+    onReport: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = Color(0xFFB7791F),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        danger.name.ifBlank {
+                            DangerCategory.fromName(danger.category).labelPt
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        dangerSubtitle(danger),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.danger_confirmed_count,
+                            danger.confirmations,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onConfirm) {
+                    Text(stringResource(R.string.danger_confirm_still))
+                }
+                OutlinedButton(onClick = onReport) {
+                    Text(stringResource(R.string.danger_report_gone))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedBaseCard(viewModel: TripViewModel) {
+    var expanded by remember { mutableStateOf(!viewModel.sharedBaseConfigured) }
+    var url by remember { mutableStateOf(viewModel.sharedBaseUrl) }
+    var key by remember { mutableStateOf("") }
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.danger_base_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (!viewModel.sharedBaseConfigured) {
+                            stringResource(R.string.danger_base_hint)
+                        } else if (viewModel.sharedLastSyncAt > 0) {
+                            stringResource(
+                                R.string.danger_base_connected,
+                                SharedDangerLogic.ageLabelPt(
+                                    viewModel.sharedLastSyncAt,
+                                    System.currentTimeMillis(),
+                                ),
+                            )
+                        } else {
+                            stringResource(R.string.danger_base_never_synced)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(
+                        stringResource(
+                            if (expanded) R.string.common_cancel
+                            else R.string.common_edit,
+                        ),
+                    )
+                }
+            }
+            if (expanded) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.danger_base_url)) },
+                    placeholder = { Text("https://xxxx.supabase.co") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = { key = it },
+                    label = { Text(stringResource(R.string.danger_base_key)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { viewModel.saveSharedBaseConfig(url, key) },
+                    enabled = url.isNotBlank() && key.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.danger_base_save_test))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun DangerEditDialog(
     initial: DangerPoint,
     onDismiss: () -> Unit,
+    onPositionChange: (LatLng) -> Unit,
     onSave: (DangerPoint) -> Unit,
 ) {
     var name by remember(initial.id) { mutableStateOf(initial.name) }
     var note by remember(initial.id) { mutableStateOf(initial.note) }
     var radius by remember(initial.id) { mutableStateOf(initial.radiusMeters) }
+    var category by remember(initial.id) {
+        mutableStateOf(DangerCategory.fromName(initial.category))
+    }
+    var shared by remember(initial.id) { mutableStateOf(initial.shared) }
+    val position = LatLng(initial.latitude, initial.longitude)
+    val initialPosition = remember(initial.id) { position }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -1092,19 +1370,69 @@ private fun DangerEditDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .androidx.compose.foundation.verticalScroll(
+                        androidx.compose.foundation.rememberScrollState(),
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TripMap(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    markers = emptyList(),
+                    circles = listOf(
+                        Triple(position, radius, Color(0xFFBA2B1E)),
+                    ),
+                    center = initialPosition,
+                    draggablePin = position,
+                    onPinMoved = onPositionChange,
+                    onMapTap = onPositionChange,
+                )
+                Text(
+                    stringResource(R.string.danger_drag_pin_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(R.string.danger_category),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DangerCategory.entries.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { option ->
+                            FilterChip(
+                                selected = category == option,
+                                onClick = { category = option },
+                                label = { Text(option.labelPt) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.danger_name)) },
-                    placeholder = { Text(stringResource(R.string.danger_name_hint)) },
+                    placeholder = { Text(category.labelPt) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = note,
-                    onValueChange = { note = it },
-                    label = { Text(stringResource(R.string.danger_note)) },
+                    onValueChange = {
+                        note = it.take(SharedDangerLogic.MAX_NOTE_LENGTH)
+                    },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (shared) R.string.danger_note_public_hint
+                                else R.string.danger_note,
+                            ),
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1114,6 +1442,39 @@ private fun DangerEditDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 RadiusChips(selected = radius, onSelect = { radius = it })
+                Text(
+                    stringResource(R.string.danger_share_title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = shared,
+                        onClick = { shared = true },
+                        label = {
+                            Text(stringResource(R.string.danger_share_everyone))
+                        },
+                    )
+                }
+                Text(
+                    stringResource(R.string.danger_share_everyone_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = !shared,
+                        onClick = { shared = false },
+                        label = {
+                            Text(stringResource(R.string.danger_share_only_me))
+                        },
+                    )
+                }
+                Text(
+                    stringResource(R.string.danger_share_only_me_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
@@ -1121,13 +1482,14 @@ private fun DangerEditDialog(
                 onClick = {
                     onSave(
                         initial.copy(
-                            name = name.trim(),
+                            name = name.trim().ifBlank { category.labelPt },
                             note = note.trim(),
                             radiusMeters = radius,
+                            category = category.name,
+                            shared = shared,
                         )
                     )
                 },
-                enabled = name.isNotBlank(),
             ) {
                 Text(stringResource(R.string.danger_save))
             }

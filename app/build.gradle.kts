@@ -68,13 +68,19 @@ android {
         applicationId = "com.socrateslever.alarmeaqui"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2612284
-        versionName = "1.8.2"
+        versionCode = 2612290
+        versionName = "1.9.0"
         
         val mapsApiKey = System.getenv("MAPS_API_KEY")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("maps.apiKey") ?: ""
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
         manifestPlaceholders["appName"] = "@string/app_name"
         buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$mapsApiKey\"")
+        // Base compartilhada de perigos: só URL + chave pública anon.
+        // Sem elas, o app funciona local e a fila espera a base existir.
+        val supabaseUrl = System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("supabase.url") ?: ""
+        val supabaseAnonKey = System.getenv("SUPABASE_ANON_KEY")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("supabase.anonKey") ?: ""
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

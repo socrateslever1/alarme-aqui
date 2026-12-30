@@ -45,6 +45,10 @@ sealed interface TripMessage {
     data object Started : TripMessage
     data object DangerMarked : TripMessage
     data object NoLocation : TripMessage
+    data object SharedLimitReached : TripMessage
+    data object SharedBaseOk : TripMessage
+    data object SharedBaseFailed : TripMessage
+    data object VoteSent : TripMessage
 }
 
 @HiltViewModel
@@ -174,8 +178,69 @@ class TripViewModel @Inject constructor(
         }
     }
 
+    init {
+        // Perigos compartilhados da região entram no cache ao abrir;
+        // sem base configurada ou sem internet, fica o cache local.
+        viewModelScope.launch {
+            val location = lastKnownLocation()
+            if (location != null) {
+                tripRepository.syncSharedDangers(
+                    location.latitude, location.longitude,
+                )
+            } else {
+                tripRepository.pushPending()
+            }
+        }
+    }
+
+    val sharedBaseConfigured: Boolean get() = tripRepository.sharedBaseConfigured
+    val sharedBaseUrl: String get() = tripRepository.sharedBaseUrl
+    val sharedLastSyncAt: Long get() = tripRepository.sharedLastSyncAt
+
+    fun saveSharedBaseConfig(url: String, anonKey: String) {
+        tripRepository.saveSharedBaseConfig(url, anonKey)
+        viewModelScope.launch {
+            val ok = tripRepository.testSharedBase()
+            if (ok) {
+                val location = lastKnownLocation()
+                if (location != null) {
+                    tripRepository.syncSharedDangers(
+                        location.latitude, location.longitude,
+                    )
+                } else {
+                    tripRepository.pushPending()
+                }
+            }
+            _message.value = if (ok) {
+                TripMessage.SharedBaseOk
+            } else {
+                TripMessage.SharedBaseFailed
+            }
+        }
+    }
+
+    fun voteDanger(danger: DangerPoint, confirm: Boolean) {
+        viewModelScope.launch {
+            tripRepository.voteDanger(danger, confirm)
+            _message.value = TripMessage.VoteSent
+        }
+    }
+
     fun saveDanger(danger: DangerPoint) {
-        viewModelScope.launch { tripRepository.saveDanger(danger) }
+        viewModelScope.launch {
+            if (danger.shared && danger.remoteId == null &&
+                !com.socrateslever.alarmeaqui.trip.SharedDangerLogic
+                    .canShareToday(tripRepository.sharedTodayCount())
+            ) {
+                // Limite do dia: salva só para ele, sem perder a marcação.
+                tripRepository.saveDanger(
+                    danger.copy(shared = false, pendingSync = false),
+                )
+                _message.value = TripMessage.SharedLimitReached
+                return@launch
+            }
+            tripRepository.saveDanger(danger)
+        }
     }
 
     fun updateDanger(danger: DangerPoint) {
@@ -200,6 +265,7 @@ class TripViewModel @Inject constructor(
                     latitude = location.latitude,
                     longitude = location.longitude,
                     radiusMeters = 1_000.0,
+                    shared = true,
                 )
             )
             _message.value = TripMessage.DangerMarked

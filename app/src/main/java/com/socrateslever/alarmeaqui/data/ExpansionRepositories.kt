@@ -1,6 +1,8 @@
 package com.socrateslever.alarmeaqui.data
 
+import com.socrateslever.alarmeaqui.trip.DangerCategory
 import com.socrateslever.alarmeaqui.trip.DangerZone
+import com.socrateslever.alarmeaqui.trip.SharedDangerLogic
 import com.socrateslever.alarmeaqui.trip.TripStop
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,6 +18,7 @@ fun DangerPoint.toDangerZone(): DangerZone =
 class TripRepository @Inject constructor(
     private val itineraryDao: ItineraryDao,
     private val dangerDao: DangerDao,
+    private val sharedClient: SharedDangerClient,
 ) {
     val itineraries: Flow<List<Itinerary>> = itineraryDao.observeItineraries()
     val allStops: Flow<List<ItineraryStop>> = itineraryDao.observeAllStops()
@@ -79,14 +82,180 @@ class TripRepository @Inject constructor(
         }
     }
 
-    suspend fun activeDangerZones(): List<DangerZone> =
-        dangerDao.getActiveDangers().map { it.toDangerZone() }
+    /**
+     * Perigos que avisam na viagem: os meus ativos + os compartilhados
+     * em cache ainda válidos, mesclados sem duplicar. Expirado ou
+     * derrubado por reportes não avisa.
+     */
+    suspend fun activeDangerZones(now: Long = System.currentTimeMillis()): List<DangerZone> {
+        val all = dangerDao.getActiveDangers().filter { danger ->
+            !danger.shared || danger.isMine || SharedDangerLogic.isVisible(
+                DangerCategory.fromName(danger.category),
+                danger.lastConfirmedAt.takeIf { it > 0 } ?: danger.createdAt,
+                danger.confirmations, danger.reports, now,
+            )
+        }
+        val mine = all.filter { it.isMine }
+        val shared = all.filter { !it.isMine }
+        return SharedDangerLogic.mergeDangers(
+            mine, shared,
+            remoteIdOf = { it.remoteId },
+            latitudeOf = { it.latitude },
+            longitudeOf = { it.longitude },
+            categoryOf = { it.category },
+        ).map { it.toDangerZone() }
+    }
 
-    suspend fun saveDanger(danger: DangerPoint) = dangerDao.insertDanger(danger)
+    suspend fun saveDanger(danger: DangerPoint) {
+        val prepared = prepareForSave(danger)
+        dangerDao.insertDanger(prepared)
+        if (prepared.pendingSync) pushPending()
+    }
 
-    suspend fun updateDanger(danger: DangerPoint) = dangerDao.updateDanger(danger)
+    suspend fun updateDanger(danger: DangerPoint) {
+        val prepared = prepareForSave(danger)
+        dangerDao.updateDanger(prepared)
+        if (prepared.pendingSync) pushPending()
+    }
 
     suspend fun deleteDanger(danger: DangerPoint) = dangerDao.deleteDanger(danger)
+
+    /**
+     * Nota pública limpa e fila: compartilhado sem id remoto fica
+     * pendingSync até a base responder; só meu nunca sai do aparelho.
+     */
+    private fun prepareForSave(danger: DangerPoint): DangerPoint {
+        if (!danger.shared) return danger.copy(pendingSync = false)
+        val cleanNote = SharedDangerLogic.cleanNote(danger.note).orEmpty()
+        return danger.copy(
+            note = cleanNote,
+            pendingSync = danger.remoteId == null,
+            lastConfirmedAt = danger.lastConfirmedAt.takeIf { it > 0 }
+                ?: danger.createdAt,
+        )
+    }
+
+    /** Quantos compartilhados este aparelho já marcou hoje. */
+    suspend fun sharedTodayCount(now: Long = System.currentTimeMillis()): Int {
+        val startOfDay = now - (now % (24L * 60 * 60 * 1000))
+        return dangerDao.countSharedSince(startOfDay)
+    }
+
+    val sharedBaseConfigured: Boolean get() = sharedClient.isConfigured
+    val sharedBaseUrl: String get() = sharedClient.baseUrl
+    val sharedLastSyncAt: Long get() = sharedClient.lastSyncAt
+
+    fun saveSharedBaseConfig(url: String, anonKey: String) =
+        sharedClient.saveConfig(url, anonKey)
+
+    suspend fun testSharedBase(): Boolean = sharedClient.testConnection()
+
+    /** Sobe a fila de compartilhados; sem base/internet, continua na fila. */
+    suspend fun pushPending() {
+        if (!sharedClient.isConfigured) return
+        for (danger in dangerDao.getPendingSync()) {
+            val remoteId = sharedClient.insert(danger) ?: continue
+            dangerDao.updateDanger(
+                danger.copy(remoteId = remoteId, pendingSync = false),
+            )
+        }
+    }
+
+    /**
+     * Sincroniza ao redor de um ponto: sobe a fila, manda votos
+     * pendentes e baixa os compartilhados da região para o cache
+     * local. Busca limitada (caixa de ~60 km), nunca o país inteiro.
+     * Devolve true se a base respondeu.
+     */
+    suspend fun syncSharedDangers(latitude: Double, longitude: Double): Boolean {
+        if (!sharedClient.isConfigured) return false
+        pushPending()
+        for (vote in sharedClient.pendingVotes()) {
+            val parts = vote.split("|")
+            if (parts.size == 2 &&
+                sharedClient.vote(parts[0], confirm = parts[1] == "confirm")
+            ) {
+                sharedClient.removePendingVote(vote)
+            }
+        }
+        val remote = sharedClient.fetchNearby(latitude, longitude) ?: return false
+        val now = System.currentTimeMillis()
+        val visible = remote.filter {
+            SharedDangerLogic.isVisible(
+                DangerCategory.fromName(it.category),
+                it.lastConfirmedAt.takeIf { t -> t > 0 } ?: it.createdAt,
+                it.confirmations, it.reports, now,
+            )
+        }
+        for (item in visible) {
+            val existing = dangerDao.getByRemoteId(item.remoteId)
+            if (existing != null && existing.isMine) {
+                // O meu perigo voltando da base: atualiza contadores.
+                dangerDao.updateDanger(
+                    existing.copy(
+                        confirmations = item.confirmations,
+                        reports = item.reports,
+                        lastConfirmedAt = item.lastConfirmedAt,
+                    ),
+                )
+            } else {
+                dangerDao.insertDanger(
+                    DangerPoint(
+                        id = existing?.id ?: "shared-${item.remoteId}",
+                        name = item.name.ifBlank {
+                            DangerCategory.fromName(item.category).labelPt
+                        },
+                        note = item.note,
+                        latitude = item.latitude,
+                        longitude = item.longitude,
+                        radiusMeters = item.radiusMeters,
+                        isActive = existing?.isActive ?: true,
+                        createdAt = item.createdAt,
+                        category = item.category,
+                        shared = true,
+                        remoteId = item.remoteId,
+                        confirmations = item.confirmations,
+                        reports = item.reports,
+                        lastConfirmedAt = item.lastConfirmedAt,
+                        isMine = false,
+                        pendingSync = false,
+                    ),
+                )
+            }
+        }
+        // Cache vencido ou derrubado por reportes sai do aparelho;
+        // perigo de outra região fica para a sincronização perto dele.
+        for (cached in dangerDao.getActiveDangers().filter { !it.isMine }) {
+            val stillVisible = SharedDangerLogic.isVisible(
+                DangerCategory.fromName(cached.category),
+                cached.lastConfirmedAt.takeIf { it > 0 } ?: cached.createdAt,
+                cached.confirmations, cached.reports, now,
+            )
+            if (!stillVisible) dangerDao.deleteDanger(cached)
+        }
+        sharedClient.lastSyncAt = now
+        return true
+    }
+
+    /** Confirmar/reportar sem conta; offline vira voto pendente. */
+    suspend fun voteDanger(danger: DangerPoint, confirm: Boolean) {
+        val remoteId = danger.remoteId ?: return
+        val updated = if (confirm) {
+            danger.copy(
+                confirmations = danger.confirmations + 1,
+                lastConfirmedAt = System.currentTimeMillis(),
+            )
+        } else {
+            danger.copy(reports = danger.reports + 1)
+        }
+        dangerDao.updateDanger(updated)
+        val sent = sharedClient.vote(remoteId, confirm)
+        if (!sent) {
+            sharedClient.addPendingVote(
+                "$remoteId|${if (confirm) "confirm" else "report"}",
+            )
+        }
+    }
 }
 
 @Singleton
