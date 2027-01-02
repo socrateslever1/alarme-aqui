@@ -1216,6 +1216,76 @@ private fun SettingsAboutSection(
         enabled = false,
     )
     Spacer(modifier = Modifier.height(8.dp))
+    // Atualização pendente visível aqui mesmo com o banner em soneca:
+    // esperando Wi-Fi/toque, baixando, pronta ou com erro, sempre com ação.
+    val updateState by com.socrateslever.alarmeaqui.update.AppUpdater.state
+        .collectAsStateWithLifecycle()
+    val pendingUpdate = remember(updateState) {
+        com.socrateslever.alarmeaqui.update.AppUpdater.pendingUpdate(updateContext)
+    }
+    when (val currentUpdate = updateState) {
+        is com.socrateslever.alarmeaqui.update.UpdateState.Downloading -> {
+            SettingsCard(
+                title = stringResource(
+                    R.string.update_downloading_title,
+                    currentUpdate.info.versionName,
+                ),
+                value = if (currentUpdate.totalBytes > 0) {
+                    "${(currentUpdate.downloadedBytes * 100 / currentUpdate.totalBytes)}%"
+                } else {
+                    stringResource(R.string.update_checking_message)
+                },
+                onClick = {},
+                enabled = false,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        is com.socrateslever.alarmeaqui.update.UpdateState.Failed -> {
+            SettingsCard(
+                title = stringResource(R.string.update_failed_title),
+                value = stringResource(R.string.update_pending_failed_value),
+                onClick = {
+                    val failedInfo = currentUpdate.info
+                    if (failedInfo != null) {
+                        com.socrateslever.alarmeaqui.update.AppUpdater
+                            .startDownload(updateContext, failedInfo)
+                    } else {
+                        com.socrateslever.alarmeaqui.update.AppUpdater
+                            .checkForUpdate(updateContext, manual = true)
+                    }
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        else -> if (pendingUpdate != null) {
+            if (pendingUpdate.downloaded) {
+                SettingsCard(
+                    title = stringResource(
+                        R.string.update_ready_title,
+                        pendingUpdate.info.versionName,
+                    ),
+                    value = stringResource(R.string.update_pending_ready_value),
+                    onClick = {
+                        com.socrateslever.alarmeaqui.update.AppUpdater
+                            .install(updateContext, pendingUpdate.apkFile)
+                    },
+                )
+            } else {
+                SettingsCard(
+                    title = stringResource(
+                        R.string.update_available_title,
+                        pendingUpdate.info.versionName,
+                    ),
+                    value = stringResource(R.string.update_pending_waiting_value),
+                    onClick = {
+                        com.socrateslever.alarmeaqui.update.AppUpdater
+                            .startDownload(updateContext, pendingUpdate.info)
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
     SettingsCard(
         title = stringResource(R.string.update_check_title),
         value = stringResource(R.string.update_check_value),

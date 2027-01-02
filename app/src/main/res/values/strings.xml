@@ -441,6 +441,12 @@
     <string name="update_auto_mobile_title">Download updates on mobile data</string>
     <string name="update_auto_mobile_value">Off: automatic download only on Wi-Fi</string>
     <string name="update_auto_mobile_on">On: downloads by itself on mobile data too</string>
+    <string name="update_available_message_unknown_size">You are on %s. It installs over the current app, keeping your alarms.</string>
+    <string name="update_available_mobile_message_unknown_size">You are on %s. On mobile data it only downloads when you tap; on Wi-Fi it downloads by itself.</string>
+    <string name="update_downloading_message_unknown_size">%s downloaded so far</string>
+    <string name="update_pending_waiting_value">Waiting for Wi-Fi or your tap · Download now</string>
+    <string name="update_pending_ready_value">Already downloaded · Install now</string>
+    <string name="update_pending_failed_value">Something went wrong · Tap to try again</string>
     <string name="tab_time">Time</string>
     <string name="trip_section_title">Trip</string>
     <string name="itineraries_title">Routes</string>

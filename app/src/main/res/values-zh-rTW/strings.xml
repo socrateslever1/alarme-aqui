@@ -440,6 +440,12 @@
     <string name="update_auto_mobile_title">在行動數據下載更新</string>
     <string name="update_auto_mobile_value">關閉：僅在 Wi-Fi 自動下載</string>
     <string name="update_auto_mobile_on">開啟：行動數據也會自動下載</string>
+    <string name="update_available_message_unknown_size">你目前是 %s 版。會覆蓋安裝，保留你的鬧鐘。</string>
+    <string name="update_available_mobile_message_unknown_size">你目前是 %s 版。使用行動數據時需點按才下載；連上 Wi-Fi 會自動下載。</string>
+    <string name="update_downloading_message_unknown_size">已下載 %s</string>
+    <string name="update_pending_waiting_value">等待 Wi-Fi 或你的點按 · 立即下載</string>
+    <string name="update_pending_ready_value">已下載完成 · 立即安裝</string>
+    <string name="update_pending_failed_value">發生問題 · 點按重試</string>
     <string name="danger_category">What is the danger?</string>
     <string name="danger_share_title">Who sees this danger?</string>
     <string name="danger_share_everyone">Share with everyone using the app</string>

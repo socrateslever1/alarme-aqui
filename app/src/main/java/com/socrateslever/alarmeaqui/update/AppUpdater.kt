@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -25,6 +27,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 import java.security.MessageDigest
 
 data class UpdateInfo(
@@ -61,8 +64,20 @@ enum class QueueAction { DOWNLOAD_CANDIDATE, KEEP_QUEUED, IGNORE }
 object AppUpdater {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/socrateslever1/alarme-aqui/releases/latest"
+    private const val LATEST_RELEASE_PAGE_URL =
+        "https://github.com/socrateslever1/alarme-aqui/releases/latest"
+    private const val RELEASE_DOWNLOAD_BASE_URL =
+        "https://github.com/socrateslever1/alarme-aqui/releases/download"
+
+    /** "Depois" é soneca de 12h, não sumiço: depois disso o banner volta. */
+    const val SNOOZE_MS = 12L * 60 * 60 * 1000
+
+    /** Freio da reverificação ao voltar para a frente. */
+    const val RECHECK_MIN_INTERVAL_MS = 30L * 60 * 1000
     private const val PREFS = "app_updater"
     private const val KEY_DISMISSED_VERSION = "dismissed_version"
+    private const val KEY_DISMISSED_AT = "dismissed_at"
+    private const val KEY_LAST_CHECK_SUCCESS_AT = "last_check_success_at"
     private const val KEY_QUEUED_VERSION = "queued_version"
     private const val KEY_QUEUED_URL = "queued_url"
     private const val KEY_QUEUED_SIZE = "queued_size"
@@ -76,6 +91,7 @@ object AppUpdater {
     private var downloadJob: Job? = null
     private var downloadingVersion: String? = null
     private var userCancelledVersion: String? = null
+    private var connectivityWatchRegistered = false
 
     fun autoDownloadOnMobile(context: Context): Boolean =
         prefs(context).getBoolean(KEY_AUTO_MOBILE, false)
@@ -85,12 +101,36 @@ object AppUpdater {
         if (enabled) checkForUpdate(context, manual = false)
     }
 
-    fun checkForUpdate(context: Context, manual: Boolean) {
+    /**
+     * Volta para a frente (ON_RESUME) ou conexão recuperada: restaura a
+     * fila (soneca vencida volta a aparecer mesmo sem rede) e reverifica,
+     * com freio de 30 min desde a última verificação bem-sucedida.
+     * Se a última falhou, tenta de novo na volta.
+     */
+    fun checkOnResume(context: Context) {
+        checkForUpdate(context, manual = false, respectThrottle = true)
+    }
+
+    fun checkForUpdate(
+        context: Context,
+        manual: Boolean,
+        respectThrottle: Boolean = false,
+    ) {
         val appContext = context.applicationContext
+        ensureConnectivityWatch(appContext)
         if (checkJob?.isActive == true) return
         // Restaura a fila persistida antes de qualquer rede: fechar e
         // reabrir não perde o APK baixado nem baixa de novo à toa.
-        restoreQueue(appContext)
+        // Na verificação manual a soneca não esconde nada.
+        restoreQueue(appContext, manual)
+        if (respectThrottle && !manual &&
+            !shouldRecheck(
+                System.currentTimeMillis(),
+                prefs(appContext).getLong(KEY_LAST_CHECK_SUCCESS_AT, 0L),
+            )
+        ) {
+            return
+        }
         val before = _state.value
         if (!manual && before is UpdateState.Downloading) {
             // Já baixando: mesmo assim verifica se saiu uma mais nova.
@@ -102,6 +142,9 @@ object AppUpdater {
         checkJob = scope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { fetchLatestRelease() }
+                prefs(appContext).edit()
+                    .putLong(KEY_LAST_CHECK_SUCCESS_AT, System.currentTimeMillis())
+                    .apply()
                 onLatestKnown(appContext, info, manual)
             } catch (e: CancellationException) {
                 throw e
@@ -132,12 +175,25 @@ object AppUpdater {
                 when {
                     current is UpdateState.Downloading -> Unit
                     queued != null && queuedFile(context, queued).exists() -> {
-                        if (manual || dismissedVersion(context) != queued.versionName) {
+                        if (manual || !isSnoozed(context, queued.versionName)) {
                             _state.value = UpdateState.ReadyToInstall(
                                 queued, queuedFile(context, queued),
                             )
                         } else {
                             _state.value = UpdateState.Idle
+                        }
+                    }
+                    queued != null &&
+                        isNewerVersion(queued.versionName, BuildConfig.VERSION_NAME) -> {
+                        // Conhecida mas ainda não baixada (dados móveis):
+                        // manual baixa na hora; automática mostra o banner
+                        // salvo soneca vigente.
+                        when {
+                            manual || canAutoDownload(context) ->
+                                startDownload(context, queued)
+                            !isSnoozed(context, queued.versionName) ->
+                                _state.value = UpdateState.Available(queued)
+                            else -> _state.value = UpdateState.Idle
                         }
                     }
                     manual -> _state.value = UpdateState.UpToDate
@@ -150,7 +206,10 @@ object AppUpdater {
                 if (downloadingVersion == info.versionName) return
                 cancelDownloadInternal()
                 clearQueue(context)
-                prefs(context).edit().remove(KEY_DISMISSED_VERSION).apply()
+                prefs(context).edit()
+                    .remove(KEY_DISMISSED_VERSION)
+                    .remove(KEY_DISMISSED_AT)
+                    .apply()
                 userCancelledVersion = null
                 saveQueue(context, info)
                 if (canAutoDownload(context) || manual) {
@@ -206,7 +265,7 @@ object AppUpdater {
                     verifyApk(appContext, file, info.versionName)
                 }
                 if (verdict) {
-                    _state.value = if (dismissedVersion(appContext) == info.versionName) {
+                    _state.value = if (isSnoozed(appContext, info.versionName)) {
                         UpdateState.Idle
                     } else {
                         UpdateState.ReadyToInstall(info, file)
@@ -253,20 +312,90 @@ object AppUpdater {
             is UpdateState.Failed -> current.info?.versionName
             else -> null
         }
-        if (version != null) {
-            // "Depois" esconde o banner, mas a fila continua: se sair
-            // versão mais nova, ela substitui e o banner volta.
-            prefs(context).edit().putString(KEY_DISMISSED_VERSION, version).apply()
-        }
-        if (current is UpdateState.Downloading) {
-            // Fechar durante o download não cancela: ele continua em
-            // segundo plano e o banner volta quando estiver pronta.
+        val snoozedVersion = version
+            ?: (current as? UpdateState.Downloading)?.info?.versionName
+        if (snoozedVersion != null) {
+            // "Depois" é soneca de 12h, não sumiço: a fila continua e o
+            // banner volta sozinho quando a soneca vence (ou na hora, na
+            // verificação manual). Fechar durante o download não cancela.
             prefs(context).edit()
-                .putString(KEY_DISMISSED_VERSION, current.info.versionName).apply()
+                .putString(KEY_DISMISSED_VERSION, snoozedVersion)
+                .putLong(KEY_DISMISSED_AT, System.currentTimeMillis())
+                .apply()
         }
         checkJob?.cancel()
         checkJob = null
         _state.value = UpdateState.Idle
+    }
+
+    /**
+     * Soneca vigente? Só para a mesma versão dispensada há menos de
+     * [SNOOZE_MS]. Dispensas antigas, sem instante guardado (versões
+     * anteriores escondiam para sempre), contam como vencidas.
+     */
+    fun isSnoozed(
+        version: String,
+        dismissedVersion: String?,
+        dismissedAtMillis: Long,
+        nowMillis: Long,
+    ): Boolean {
+        if (dismissedVersion != version || dismissedAtMillis <= 0L) return false
+        val elapsed = nowMillis - dismissedAtMillis
+        return elapsed in 0 until SNOOZE_MS
+    }
+
+    private fun isSnoozed(context: Context, version: String): Boolean =
+        isSnoozed(
+            version,
+            dismissedVersion(context),
+            prefs(context).getLong(KEY_DISMISSED_AT, 0L),
+            System.currentTimeMillis(),
+        )
+
+    /**
+     * Freio da reverificação: pula se a última verificação bem-sucedida
+     * foi há menos de [RECHECK_MIN_INTERVAL_MS]. Sem sucesso guardado
+     * (nunca verificou ou a última falhou), verifica.
+     */
+    fun shouldRecheck(nowMillis: Long, lastSuccessAtMillis: Long): Boolean {
+        if (lastSuccessAtMillis <= 0L) return true
+        val elapsed = nowMillis - lastSuccessAtMillis
+        return elapsed < 0 || elapsed >= RECHECK_MIN_INTERVAL_MS
+    }
+
+    /** Atualização conhecida e ainda não instalada, para Configurações. */
+    data class PendingUpdate(val info: UpdateInfo, val downloaded: Boolean, val apkFile: File)
+
+    fun pendingUpdate(context: Context): PendingUpdate? {
+        val queued = queuedInfo(context) ?: return null
+        if (!isNewerVersion(queued.versionName, BuildConfig.VERSION_NAME)) return null
+        val file = queuedFile(context, queued)
+        return PendingUpdate(queued, file.exists() && file.length() > 0, file)
+    }
+
+    /**
+     * Conexão recuperada também reverifica (com o mesmo freio): sem
+     * internet na abertura, a atualização não fica invisível até a
+     * próxima abertura fria.
+     */
+    private fun ensureConnectivityWatch(context: Context) {
+        if (connectivityWatchRegistered) return
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+            ?: return
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val registered = runCatching {
+            manager.registerNetworkCallback(
+                request,
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        scope.launch { checkOnResume(context) }
+                    }
+                },
+            )
+        }.isSuccess
+        connectivityWatchRegistered = registered
     }
 
     /** Abre o instalador do Android por cima da versão atual. */
@@ -342,7 +471,7 @@ object AppUpdater {
         File(updatesDir(context), "alarme-aqui-$version.apk.part").delete()
     }
 
-    private fun restoreQueue(context: Context) {
+    private fun restoreQueue(context: Context, manual: Boolean = false) {
         if (_state.value is UpdateState.Downloading) return
         val queued = queuedInfo(context) ?: return
         if (!isNewerVersion(queued.versionName, BuildConfig.VERSION_NAME)) {
@@ -352,16 +481,21 @@ object AppUpdater {
         }
         val file = queuedFile(context, queued)
         if (file.exists() && file.length() > 0) {
-            if (dismissedVersion(context) != queued.versionName) {
+            if (manual || !isSnoozed(context, queued.versionName)) {
                 _state.value = UpdateState.ReadyToInstall(queued, file)
+            } else if (_state.value is UpdateState.ReadyToInstall) {
+                _state.value = UpdateState.Idle
             }
-        } else if (canAutoDownload(context) &&
+        } else if ((canAutoDownload(context) || manual) &&
             userCancelledVersion != queued.versionName
         ) {
             // Fila conhecida mas arquivo sumiu/incompleto: baixa de novo.
+            // No manual, baixa mesmo nos dados móveis: foi toque dele.
             startDownload(context, queued)
-        } else if (dismissedVersion(context) != queued.versionName) {
+        } else if (manual || !isSnoozed(context, queued.versionName)) {
             _state.value = UpdateState.Available(queued)
+        } else if (_state.value is UpdateState.Available) {
+            _state.value = UpdateState.Idle
         }
     }
 
@@ -377,7 +511,67 @@ object AppUpdater {
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
-    private fun fetchLatestRelease(): UpdateInfo? {
+    /**
+     * API primeiro; se ela falhar (sem internet, limite da API pública
+     * em IP compartilhado), plano B sem API: segue o redirecionamento
+     * de /releases/latest até a tag e monta a URL do asset. A
+     * conferência de assinatura continua obrigatória no download.
+     */
+    private fun fetchLatestRelease(): UpdateInfo? =
+        try {
+            fetchLatestReleaseFromApi()
+        } catch (apiFailure: Exception) {
+            try {
+                fetchLatestReleaseFromRedirect()
+            } catch (_: Exception) {
+                throw apiFailure
+            }
+        }
+
+    /** Tag de uma URL .../releases/tag/v1.9.2, ou null se não for isso. */
+    fun parseTagFromReleaseUrl(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val match = Regex("""/releases/tag/([^/?#]+)""").find(url) ?: return null
+        val tag = runCatching {
+            URLDecoder.decode(match.groupValues[1], "UTF-8")
+        }.getOrDefault(match.groupValues[1]).trim()
+        val version = tag.removePrefix("v").removePrefix("V")
+        if (!version.matches(Regex("""\d+(\.\d+)+"""))) return null
+        return tag
+    }
+
+    /** UpdateInfo do plano B: tamanho desconhecido (0), tratado na tela. */
+    fun fallbackInfoFromLocation(location: String?): UpdateInfo? {
+        val tag = parseTagFromReleaseUrl(location) ?: return null
+        return UpdateInfo(
+            versionName = tag.removePrefix("v").removePrefix("V"),
+            downloadUrl = "$RELEASE_DOWNLOAD_BASE_URL/$tag/app-release.apk",
+            sizeBytes = 0L,
+            notes = "",
+        )
+    }
+
+    private fun fetchLatestReleaseFromRedirect(): UpdateInfo {
+        val connection = (URL(LATEST_RELEASE_PAGE_URL).openConnection()
+            as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "AlarmeAqui/${BuildConfig.VERSION_NAME}")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 300..399) {
+                throw IOException("Página da versão respondeu $code")
+            }
+            return fallbackInfoFromLocation(connection.getHeaderField("Location"))
+                ?: throw IOException("Redirecionamento sem tag reconhecida")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchLatestReleaseFromApi(): UpdateInfo? {
         val connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 15_000

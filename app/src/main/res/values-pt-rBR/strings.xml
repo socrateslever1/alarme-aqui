@@ -441,6 +441,12 @@
     <string name="update_auto_mobile_title">Baixar atualização nos dados móveis</string>
     <string name="update_auto_mobile_value">Desligado: download automático só no Wi-Fi</string>
     <string name="update_auto_mobile_on">Ligado: baixa sozinho também nos dados móveis</string>
+    <string name="update_available_message_unknown_size">Você está na %s. Instala por cima, mantendo seus alarmes.</string>
+    <string name="update_available_mobile_message_unknown_size">Você está na %s. Nos dados móveis ele só baixa com teu toque; no Wi-Fi baixa sozinho.</string>
+    <string name="update_downloading_message_unknown_size">%s baixados até agora</string>
+    <string name="update_pending_waiting_value">Esperando Wi-Fi ou teu toque · Baixar agora</string>
+    <string name="update_pending_ready_value">Já baixada · Instalar agora</string>
+    <string name="update_pending_failed_value">Algo deu errado · Toque para tentar de novo</string>
     <string name="tab_time">Tempo</string>
     <string name="trip_section_title">Viagem</string>
     <string name="itineraries_title">Roteiros</string>

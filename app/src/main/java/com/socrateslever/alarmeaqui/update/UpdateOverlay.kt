@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.socrateslever.alarmeaqui.BuildConfig
 import com.socrateslever.alarmeaqui.R
@@ -53,7 +57,27 @@ fun UpdateOverlay(modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) {
         delay(1_500)
-        AppUpdater.checkForUpdate(context, manual = false)
+        AppUpdater.checkOnResume(context)
+    }
+
+    // App aberto/em segundo plano quando a versão saiu: ao voltar para
+    // a frente reverifica (com freio de 30 min no AppUpdater), em vez
+    // de só verificar na abertura fria. A primeira volta é a abertura,
+    // já coberta pelo atraso acima.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        var firstResume = true
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (firstResume) {
+                    firstResume = false
+                } else {
+                    AppUpdater.checkOnResume(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     when (val current = state) {
@@ -103,15 +127,27 @@ fun UpdateOverlay(modifier: Modifier = Modifier) {
         is UpdateState.Available -> UpdateBanner(
             modifier = modifier,
             title = stringResource(R.string.update_available_title, current.info.versionName),
-            message = stringResource(
-                if (AppUpdater.canAutoDownload(context)) {
-                    R.string.update_available_message
-                } else {
-                    R.string.update_available_mobile_message
-                },
-                BuildConfig.VERSION_NAME,
-                formatMegabytes(current.info.sizeBytes),
-            ),
+            message = if (current.info.sizeBytes > 0) {
+                stringResource(
+                    if (AppUpdater.canAutoDownload(context)) {
+                        R.string.update_available_message
+                    } else {
+                        R.string.update_available_mobile_message
+                    },
+                    BuildConfig.VERSION_NAME,
+                    formatMegabytes(current.info.sizeBytes),
+                )
+            } else {
+                // Plano B sem API: tamanho desconhecido, sem inventar MB.
+                stringResource(
+                    if (AppUpdater.canAutoDownload(context)) {
+                        R.string.update_available_message_unknown_size
+                    } else {
+                        R.string.update_available_mobile_message_unknown_size
+                    },
+                    BuildConfig.VERSION_NAME,
+                )
+            },
             primaryLabel = stringResource(R.string.update_download_now),
             onPrimary = { AppUpdater.startDownload(context, current.info) },
             secondaryLabel = stringResource(R.string.update_later),
@@ -126,13 +162,21 @@ fun UpdateOverlay(modifier: Modifier = Modifier) {
             UpdateBanner(
                 modifier = modifier,
                 title = stringResource(R.string.update_downloading_title, current.info.versionName),
-                message = stringResource(
-                    R.string.update_downloading_message,
-                    (fraction * 100).toInt(),
-                    formatMegabytes(current.downloadedBytes),
-                    formatMegabytes(current.totalBytes),
-                ),
-                progress = fraction,
+                message = if (current.totalBytes > 0) {
+                    stringResource(
+                        R.string.update_downloading_message,
+                        (fraction * 100).toInt(),
+                        formatMegabytes(current.downloadedBytes),
+                        formatMegabytes(current.totalBytes),
+                    )
+                } else {
+                    stringResource(
+                        R.string.update_downloading_message_unknown_size,
+                        formatMegabytes(current.downloadedBytes),
+                    )
+                },
+                progress = if (current.totalBytes > 0) fraction else null,
+                indeterminateProgress = current.totalBytes <= 0,
                 secondaryLabel = stringResource(R.string.update_cancel),
                 onSecondary = { AppUpdater.cancelDownload() },
             )
@@ -183,6 +227,7 @@ private fun UpdateBanner(
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
     progress: Float? = null,
+    indeterminateProgress: Boolean = false,
     isError: Boolean = false,
 ) {
     Box(
@@ -206,7 +251,7 @@ private fun UpdateBanner(
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (progress != null) {
+                        imageVector = if (progress != null || indeterminateProgress) {
                             Icons.Filled.SystemUpdate
                         } else {
                             Icons.Filled.Notifications
@@ -221,7 +266,7 @@ private fun UpdateBanner(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    if (onSecondary != null && progress == null) {
+                    if (onSecondary != null && progress == null && !indeterminateProgress) {
                         IconButton(onClick = onSecondary, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
@@ -232,14 +277,22 @@ private fun UpdateBanner(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(text = message, style = MaterialTheme.typography.bodyMedium)
-                if (progress != null) {
+                if (progress != null || indeterminateProgress) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp),
-                    )
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp),
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
