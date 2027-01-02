@@ -1454,6 +1454,7 @@ private fun SettingsAppearanceSection(
 ) {
     SettingsSectionHeader(title = stringResource(R.string.settings_section_appearance))
     val options = listOf(
+        Triple(AppTheme.AUTOMATICO, R.string.theme_automatico_name, R.string.theme_automatico_desc),
         Triple(AppTheme.NOITE, R.string.theme_noite_name, R.string.theme_noite_desc),
         Triple(AppTheme.AMANHECER, R.string.theme_amanhecer_name, R.string.theme_amanhecer_desc),
         Triple(AppTheme.MAPA_TOTAL, R.string.theme_mapa_total_name, R.string.theme_mapa_total_desc),
@@ -1492,6 +1493,8 @@ private fun SettingsAppearanceSection(
             ) {
                 // Swatch in the theme's own colors: background + accent.
                 val (bg, accent) = when (theme) {
+                    AppTheme.AUTOMATICO -> androidx.compose.ui.graphics.Color(0xFFFAF6EF) to
+                        androidx.compose.ui.graphics.Color(0xFF0B1226)
                     AppTheme.NOITE -> androidx.compose.ui.graphics.Color(0xFF0B1226) to
                         androidx.compose.ui.graphics.Color(0xFFFFB340)
                     AppTheme.AMANHECER -> androidx.compose.ui.graphics.Color(0xFFFAF6EF) to

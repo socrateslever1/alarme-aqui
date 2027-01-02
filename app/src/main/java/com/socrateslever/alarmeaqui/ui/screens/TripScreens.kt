@@ -162,12 +162,13 @@ internal fun TripMap(
             }
         }
     }
-    val properties = remember(appTheme) {
+    val appDark = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current
+    val properties = remember(appTheme, appDark) {
         MapProperties(
             isMyLocationEnabled = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.ACCESS_FINE_LOCATION,
             ) == PackageManager.PERMISSION_GRANTED,
-            mapStyleOptions = if (appTheme == AppTheme.NOITE) {
+            mapStyleOptions = if (appDark) {
                 MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark)
             } else {
                 null
@@ -175,7 +176,7 @@ internal fun TripMap(
         )
     }
     Box(modifier = modifier.clip(RoundedCornerShape(20.dp))) {
-        key(appTheme) {
+        key(appTheme, appDark) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraState,
@@ -1318,7 +1319,7 @@ private fun SharedBaseCard(viewModel: TripViewModel) {
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(stringResource(R.string.danger_base_url)) },
-                    placeholder = { Text("https://xxxx.supabase.co") },
+                    placeholder = { Text(stringResource(R.string.danger_base_url_example)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

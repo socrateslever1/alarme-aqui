@@ -556,14 +556,22 @@ private fun FullMapBackground(alarms: List<Alarm>, dangers: List<DangerPoint> = 
         ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_COARSE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
+    val appDark = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current
+    androidx.compose.runtime.key(appDark) {
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
         cameraPositionState = cameraPositionState,
         properties = MapProperties(
             isMyLocationEnabled = hasLocationPermission,
-            // Estilo padrão do Google: o estilo customizado apagava as
-            // ruas e, trocado com o mapa criado, renderizava preto.
-            mapStyleOptions = null,
+            // De dia, estilo padrão do Google (legível). De noite, estilo
+            // escuro para o mapa não estourar branco; key(appDark) recria
+            // o mapa na virada, sem resíduo do estilo anterior.
+            mapStyleOptions = if (appDark) {
+                com.google.android.gms.maps.model.MapStyleOptions
+                    .loadRawResourceStyle(context, com.socrateslever.alarmeaqui.R.raw.map_style_dark)
+            } else {
+                null
+            },
         ),
         uiSettings = MapUiSettings(
             zoomControlsEnabled = false,
@@ -616,6 +624,7 @@ private fun FullMapBackground(alarms: List<Alarm>, dangers: List<DangerPoint> = 
                 strokeWidth = 3f,
             )
         }
+    }
     }
 }
 

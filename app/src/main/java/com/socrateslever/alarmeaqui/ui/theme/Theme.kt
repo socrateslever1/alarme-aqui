@@ -7,6 +7,11 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -15,8 +20,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.socrateslever.alarmeaqui.data.AppTheme
+import java.util.Calendar
+import kotlinx.coroutines.delay
 
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.NOITE }
+
+/** True when the rendered theme is dark right now (automatic by hour, or Mapa total at night). */
+val LocalAppDark = staticCompositionLocalOf { true }
 
 // A · Noite na estrada — deep night blue, headlight amber, translucent cards.
 private val NoiteColorScheme = darkColorScheme(
@@ -105,6 +115,35 @@ private val MapaTotalColorScheme = lightColorScheme(
     onError = Color(0xFFFFFFFF),
 )
 
+// C at night — same map-first identity, dark so nothing glares white.
+private val MapaTotalNoiteColorScheme = darkColorScheme(
+    primary = Color(0xFF9FD8B4),
+    onPrimary = Color(0xFF0C2422),
+    primaryContainer = Color(0xFF1E4636),
+    onPrimaryContainer = Color(0xFFCBE3D4),
+    secondary = Color(0xFF7FD1C0),
+    onSecondary = Color(0xFF06332B),
+    secondaryContainer = Color(0xFF17453C),
+    onSecondaryContainer = Color(0xFFC9EDE6),
+    tertiary = Color(0xFFFFB340),
+    onTertiary = Color(0xFF231600),
+    background = Color(0xFF0D1B16),
+    onBackground = Color(0xFFE6F2E9),
+    surface = Color(0xFF13241C),
+    onSurface = Color(0xFFE6F2E9),
+    surfaceVariant = Color(0xFF1C3328),
+    onSurfaceVariant = Color(0xFFB9CFC0),
+    surfaceContainer = Color(0xFF162A20),
+    surfaceContainerHigh = Color(0xFF1C3529),
+    surfaceContainerHighest = Color(0xFF244233),
+    surfaceContainerLow = Color(0xFF10201A),
+    surfaceContainerLowest = Color(0xFF0D1B16),
+    outline = Color(0xFF5F7A68),
+    outlineVariant = Color(0xFF2A4436),
+    error = Color(0xFFFFB4A8),
+    onError = Color(0xFF4A0E06),
+)
+
 private val AlarmeAquiShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -115,19 +154,37 @@ private val AlarmeAquiShapes = Shapes(
 
 @Composable
 fun GeoAlarmTheme(
-    appTheme: AppTheme = AppTheme.NOITE,
+    appTheme: AppTheme = AppTheme.AUTOMATICO,
     // Kept for existing call sites/previews; the chosen AppTheme decides
     // light/dark and the palette is fixed per theme (no dynamic color).
-    darkTheme: Boolean = appTheme == AppTheme.NOITE,
+    darkTheme: Boolean = false,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when (appTheme) {
+    // Automatic follows the local hour and flips live at 06:00/18:00
+    // without restarting or losing state.
+    var hour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    LaunchedEffect(appTheme) {
+        while (true) {
+            val now = Calendar.getInstance()
+            hour = now.get(Calendar.HOUR_OF_DAY)
+            val minutesNow = hour * 60 + now.get(Calendar.MINUTE)
+            val nextBoundary = when {
+                minutesNow < 6 * 60 -> 6 * 60
+                minutesNow < 18 * 60 -> 18 * 60
+                else -> 24 * 60 + 6 * 60
+            }
+            delay(((nextBoundary - minutesNow) * 60_000L).coerceAtLeast(1_000L))
+        }
+    }
+    val resolved = appTheme.resolvedAt(hour)
+    val isDark = appTheme.isDarkAt(hour)
+    val colorScheme = when (resolved) {
         AppTheme.NOITE -> NoiteColorScheme
         AppTheme.AMANHECER -> AmanhecerColorScheme
-        AppTheme.MAPA_TOTAL -> MapaTotalColorScheme
+        AppTheme.MAPA_TOTAL -> if (isDark) MapaTotalNoiteColorScheme else MapaTotalColorScheme
+        AppTheme.AUTOMATICO -> NoiteColorScheme // unreachable: resolved above
     }
-    val isDark = appTheme == AppTheme.NOITE
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -138,7 +195,7 @@ fun GeoAlarmTheme(
         }
     }
 
-    CompositionLocalProvider(LocalAppTheme provides appTheme) {
+    CompositionLocalProvider(LocalAppTheme provides resolved, LocalAppDark provides isDark) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

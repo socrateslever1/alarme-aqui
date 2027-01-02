@@ -1142,7 +1142,7 @@ fun AlarmEditMapContent(
     hideForInitialLocation: Boolean = false
 ) {
     val context = LocalContext.current
-    val darkTheme = LocalAppTheme.current == AppTheme.NOITE
+    val darkTheme = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current
     var mapProperties by remember { mutableStateOf(MapProperties()) }
     var hasLocationPermission by remember { mutableStateOf(false) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current

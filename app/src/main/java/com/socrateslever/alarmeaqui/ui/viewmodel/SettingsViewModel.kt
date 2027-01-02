@@ -100,7 +100,7 @@ class SettingsViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = AppTheme.NOITE,
+            initialValue = AppTheme.AUTOMATICO,
         )
 
     val distanceUnitPreference: StateFlow<DistanceUnitPreference> =

@@ -74,7 +74,7 @@ class ArrivalAlarmActivity : AppCompatActivity() {
         val alarmId = intent.getStringExtra(GeoAlarmService.EXTRA_ALARM_ID).orEmpty()
         setContent {
             val appTheme by settingsRepository.appThemeFlow
-                .collectAsState(initial = AppTheme.NOITE)
+                .collectAsState(initial = AppTheme.AUTOMATICO)
             GeoAlarmTheme(appTheme = appTheme) {
                 var isStopping by remember { mutableStateOf(false) }
 

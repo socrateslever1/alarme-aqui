@@ -363,6 +363,8 @@
     <string name="update_failed_check">Não deu para verificar agora. Confira a internet e tente de novo.</string>
     <string name="update_failed_download">O download falhou. Confira a internet e tente de novo.</string>
     <string name="settings_section_appearance">Aparência</string>
+    <string name="theme_automatico_name">Automático</string>
+    <string name="theme_automatico_desc">Claro de dia, escuro de noite, conforme o horário. Sem branco incomodando na madrugada.</string>
     <string name="theme_noite_name">Noite na estrada</string>
     <string name="theme_noite_desc">Azul-noite profundo com âmbar de farol. Feito para dormir no caminho.</string>
     <string name="theme_amanhecer_name">Amanhecer</string>
@@ -804,6 +806,7 @@
     <string name="danger_base_title">Base compartilhada</string>
     <string name="danger_base_hint">Para os perigos aparecerem para todo mundo, a base precisa estar ligada uma vez. Cole o endereço e a chave pública do projeto.</string>
     <string name="danger_base_url">Endereço do projeto</string>
+    <string name="danger_base_url_example">https://endereco-da-base.exemplo</string>
     <string name="danger_base_key">Chave pública</string>
     <string name="danger_base_save_test">Salvar e testar</string>
     <string name="danger_base_ok">Base compartilhada ligada</string>

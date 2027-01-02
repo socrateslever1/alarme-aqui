@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val appTheme by settingsRepository.appThemeFlow
-                .collectAsState(initial = AppTheme.NOITE)
+                .collectAsState(initial = AppTheme.AUTOMATICO)
             GeoAlarmTheme(appTheme = appTheme) {
                 val navController = rememberNavController()
                 Box(modifier = Modifier.fillMaxSize()) {

@@ -645,19 +645,20 @@ private fun ActiveMap(
     // apagava as ruas. Só o Noite usa estilo (escuro, ruas claras);
     // Amanhecer e Mapa total usam o estilo padrão do Google, legível.
     // O key(appTheme) recria o mapa ao trocar de tema, sem resíduo.
-    val properties = remember(appTheme) {
+    val appDark = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current
+    val properties = remember(appTheme, appDark) {
         MapProperties(
             isMyLocationEnabled = false,
-            mapStyleOptions = if (appTheme == AppTheme.NOITE) {
+            mapStyleOptions = if (appDark) {
                 MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark)
             } else {
                 null
             },
         )
     }
-    var mapLoaded by remember(appTheme) { mutableStateOf(false) }
+    var mapLoaded by remember(appTheme, appDark) { mutableStateOf(false) }
     Box(modifier = modifier) {
-      key(appTheme) {
+      key(appTheme, appDark) {
         GoogleMap(
             onMapLoaded = { mapLoaded = true },
             modifier = Modifier.fillMaxSize(),
@@ -1466,7 +1467,7 @@ private fun ReliabilityBanner(
     onSamsungNowBarLaterClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current
     val targetContainerColor = when (state) {
         ReliabilityBannerState.BatteryOptimizationWarning -> MaterialTheme.colorScheme.errorContainer
         ReliabilityBannerState.SamsungNowBarPrompt -> MaterialTheme.colorScheme.secondaryContainer

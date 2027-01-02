@@ -31,7 +31,7 @@ fun OnboardingScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LocationOnboardingScene(
             modifier = Modifier.fillMaxSize(),
-            isDarkMode = isSystemInDarkTheme(),
+            isDarkMode = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current,
             currentLanguage = uiState.value.currentLanguage,
             onToggleLanguage = { viewModel.onAction(OnboardingAction.LanguageToggled) },
             onAnimationFinished = {

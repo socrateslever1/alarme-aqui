@@ -77,7 +77,7 @@ internal fun PlaceReminderSelectedPlaceSection(
     }
     val position = state.selectedPosition
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = com.socrateslever.alarmeaqui.ui.theme.LocalAppDark.current
     val density = LocalDensity.current
     val mapHeightPx = with(density) { PlaceReminderPreviewMapHeight.toPx() }
     val previewZoom = remember(position, state.radiusMeters, mapHeightPx) {
